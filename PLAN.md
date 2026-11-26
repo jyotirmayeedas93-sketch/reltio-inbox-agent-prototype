@@ -589,6 +589,23 @@ sources, and synthetic users (labelled simulated walkthroughs, never user testin
 Gate: the P3 checks still pass (numbers, untick, review-myself round trip, confirm, run, Reset
 demo), plus the four fixes above.
 
+**Done, 26 Nov.** As built:
+
+- The line under the agent's tabs now reads "I read, sort and prepare plans. You approve every
+  change. I don't learn from your changes by myself."
+- Identical changes share one row with a tick box for all of them (mixed state when some are
+  unticked) and Show, which lists each DCR with its own tick box and Open.
+- After an untick, the plan says where that choice goes (D46, brought forward from P5).
+- A run with failed items offers "Retry the N failed"; the retry reuses the confirmed decision and
+  rechecks each item first. The failed reason now reads "Couldn't be applied. Try again".
+- View DCR for a task decided through a plan says which plan, with "See it in Activity"; Activity
+  entries name their plan.
+- Copy sweep: no agent copy says "checked plan" or "verified".
+
+Checked in headless Chrome: the group row and Show, untick one (5 selected, mixed state, note),
+re-tick the group, approve run (5 approved, 1 skipped), approve everything (14 approved, 1
+skipped, 1 failed), retry (1 approved), View DCR plan line and its link, no console errors.
+
 ### 11.3 Changes to the phases still to build
 
 - **P4:** step 2 becomes the evidence card (D41 to D43), not only a summary; step 4 follows D40.

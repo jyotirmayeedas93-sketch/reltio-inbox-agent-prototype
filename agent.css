@@ -174,3 +174,10 @@
 @media (forced-colors: active) {
   .ag-ai, .ag-chip, .ag-you, .ag-run__dot, .ag-rail__mark { border: 1px solid CanvasText; }
 }
+
+/* D35: identical changes share one line; the DCRs behind it open below */
+.ag-item--group > .ag-items--nested { grid-column: 1 / -1; margin-top: var(--scale-100); }
+.ag-items--nested[hidden] { display: none; }
+.ag-items--nested .ag-item { padding: var(--scale-200) var(--scale-300); }
+.ag-items--nested .ag-item .cb { grid-row: auto; }
+.ag-items--nested .ag-item__open { grid-row: auto; }

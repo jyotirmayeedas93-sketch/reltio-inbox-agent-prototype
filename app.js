@@ -584,7 +584,7 @@
     ].map((x) => ({ id: x.id, label: x.label, change: "reviewer", original: x.original, final: r.kind === "rejected" ? x.original : x.value,
       result: r.kind === "rejected" ? "notapplied" : "applied", reviewerUpdated: true, steps: [{ stage: "s2", kind: r.kind === "rejected" ? "notapplied" : "added", value: x.value }] }));
     return { dcrId: dcr.dcrId, entity: { name: dcr.entityName, initials: dcr.entityInitials, type: dcr.entityType, id: dcr.entityId },
-      createdBy: dcr.createdBy, createdOn: dcr.createdOn, outcome: r.kind,
+      createdBy: dcr.createdBy, createdOn: dcr.createdOn, outcome: r.kind, plan: r.plan || null,
       stages: [{ id: "s1", label: "Submitted", by: dcr.createdBy, role: "Requester", at: dcr.createdOn }, decided],
       fields: [...fields, ...added], comments: cm };
   }
@@ -599,6 +599,8 @@
     if (!ids || !ids.length) return "";
     return `<button type="button" class="hist-cmt" data-action="hist-cmt" data-ids="${ids.join(",")}" aria-label="${ids.length} ${ids.length === 1 ? "comment" : "comments"} ${esc(label)}. Show in Comments">${icon("mode_comment", 16)}<span>${ids.length}</span></button>`;
   }
+  // D37: a decision made through an agent plan says which plan, and opens it in the agent's Activity
+  const planLine = (h) => h.plan ? `<p class="req-summary__plan">Decided through the Inbox agent plan “${esc(h.plan)}”. <button type="button" class="link-btn" data-action="agent-activity">See it in Activity</button></p>` : "";
   function renderHistory(h) {
     // Rejected = turned down in its first review: no rounds to show, only what was asked for and why
     if (h.outcome === "rejected") return renderRejected(h);
@@ -651,7 +653,7 @@
         <button type="button" class="icon-btn org__toggle" data-action="toggle-org" aria-expanded="${state.orgOpen}" aria-controls="req-summary" aria-label="${state.orgOpen ? "Hide" : "Show"} request summary">${icon("keyboard_arrow_up", 24)}</button>
       </div>
       <div class="req-summary" id="req-summary" ${state.orgOpen ? "" : "hidden"}>
-        <p class="req-summary__id"><strong>DCR ID: ${esc(h.dcrId)}</strong><span>Created by ${esc(h.createdBy)}  ·  ${esc(h.createdOn)}  ·  ${OUTCOME[h.outcome]} by ${esc(decided.by)} on ${esc(decided.at)}</span></p>
+        <p class="req-summary__id"><strong>DCR ID: ${esc(h.dcrId)}</strong><span>Created by ${esc(h.createdBy)}  ·  ${esc(h.createdOn)}  ·  ${OUTCOME[h.outcome]} by ${esc(decided.by)} on ${esc(decided.at)}</span></p>${planLine(h)}
         <p class="tally tally--added"><span class="tally__n">${applied}</span><span class="tally__l">Applied</span></p>
         <p class="tally tally--updated"><span class="tally__n">${byReviewer}</span><span class="tally__l">By reviewer</span></p>
         <p class="tally tally--deleted"><span class="tally__n">${sentBack}</span><span class="tally__l">Sent back</span></p>
@@ -716,7 +718,7 @@
         <button type="button" class="icon-btn org__toggle" data-action="toggle-org" aria-expanded="${state.orgOpen}" aria-controls="req-summary" aria-label="${state.orgOpen ? "Hide" : "Show"} request summary">${icon("keyboard_arrow_up", 24)}</button>
       </div>
       <div class="req-summary" id="req-summary" ${state.orgOpen ? "" : "hidden"}>
-        <p class="req-summary__id"><strong>DCR ID: ${esc(h.dcrId)}</strong><span>Created by ${esc(h.createdBy)}  ·  ${esc(h.createdOn)}  ·  Rejected by ${esc(decided.by)} on ${esc(decided.at)}</span></p>
+        <p class="req-summary__id"><strong>DCR ID: ${esc(h.dcrId)}</strong><span>Created by ${esc(h.createdBy)}  ·  ${esc(h.createdOn)}  ·  Rejected by ${esc(decided.by)} on ${esc(decided.at)}</span></p>${planLine(h)}
         <p class="tally tally--edited"><span class="tally__n">${h.fields.length}</span><span class="tally__l">Requested</span></p>
         <p class="tally tally--deleted"><span class="tally__n">${h.fields.length}</span><span class="tally__l">Not applied</span></p>
         <p class="tally tally--rejected"><span class="tally__n">${h.comments.length}</span><span class="tally__l">Comments</span></p>
@@ -1823,6 +1825,7 @@
         (el.querySelector(".hist-cmt") || review.querySelector(`[data-hfield="${fid}"] [data-action="hist-toggle"]`)).focus({ preventScroll: true });
         break;
       }
+      case "agent-activity": closeReview(); closePanel({ focus: false }); if (window.AGENT) window.AGENT.showActivity(); break;
       case "toggle-org": state.orgOpen = !state.orgOpen; renderReview(); review.querySelector("[data-action='toggle-org']").focus(); break;
       case "reject-request": askComment({ kind: "request", from: btn.dataset.from }, "Rejecting the whole request. It goes back to the requester."); break;
       case "approve": case "resubmit": {
@@ -1926,7 +1929,7 @@
     closeTask: () => closePanel({ focus: false }),
     // Approve or reject one DCR for the agent, after a recheck just before applying (task validators).
     // Returns { outcome: "applied" | "skipped" | "failed", reason }. The demo's script flags drive the failure modes.
-    decide(id, kind, comment) {
+    decide(id, kind, comment, plan) {
       const t = taskById(id), d = t && state.dcrs[id];
       if (!d) return { outcome: "failed", reason: "Not a data change request" };
       const name = (u) => QUEUE.names[u] || u;
@@ -1943,11 +1946,11 @@
         renderInbox();
         return { outcome: "skipped", reason: "Changed since your plan" };
       }
-      if (t.script.failsMidRun && !d.failedOnce) { d.failedOnce = true; return { outcome: "failed", reason: "Couldn't be applied. Open it to try again" }; }
+      if (t.script.failsMidRun && !d.failedOnce) { d.failedOnce = true; return { outcome: "failed", reason: "Couldn't be applied. Try again" }; }
       const keep = state.current;
       state.current = id;
       if (kind === "rejected") state.comments.push({ id: ++state.seq, fieldId: null, kind: "request", text: comment, at: now() });
-      state.resolved = { kind, applied: kind === "approved" ? state.fields.length : 0, rejected: kind === "rejected" ? state.fields.length : 0, at: now(), via: "Inbox agent" };
+      state.resolved = { kind, applied: kind === "approved" ? state.fields.length : 0, rejected: kind === "rejected" ? state.fields.length : 0, at: now(), via: "Inbox agent", plan: plan || null };
       state.current = keep;
       state.selected.delete(id);
       if (!panel.hidden && state.current === id) closePanel({ focus: false });

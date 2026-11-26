@@ -49,6 +49,16 @@
     return fs.length > 1 ? `${one}, and ${plural(fs.length - 1, "more change")}` : one;
   }
   const why = (id) => { const f = riskiest(id); return `${SIGNAL[f.confidence]}: ${f.label}`; };
+  // Tasks that make exactly the same single change, in first-seen order: [{ line, ids }]
+  function sameChangeGroups(ids) {
+    const out = [], byLine = {};
+    ids.forEach((id) => {
+      const key = fieldsOf(id).length === 1 ? changeLine(id) : `#${id}`;
+      if (!byLine[key]) { byLine[key] = { line: changeLine(id), ids: [] }; out.push(byLine[key]); }
+      byLine[key].ids.push(id);
+    });
+    return out;
+  }
   const helpers = { task, fieldsOf, riskiest, signalOf, openDcrs, isOpen, changeLine, why, SIGNAL, CAP, plural };
 
   // ---------- Static frame ----------
@@ -67,7 +77,7 @@
         <button type="button" class="panel-tab" role="tab" id="ag-tab-activity" aria-controls="ag-activity" data-tab="activity">Activity<span class="ag__count" id="ag-act-n"></span></button>
       </div>
       <section class="ag__pane" id="ag-chat" role="tabpanel" aria-labelledby="ag-tab-chat">
-        <p class="ag__scope">I can read, sort and draft. You decide every approval.</p>
+        <p class="ag__scope">I read, sort and prepare plans. You approve every change. I don't learn from your changes by myself.</p>
         <div class="ag__thread" id="ag-thread" tabindex="-1" aria-label="Conversation"></div>
         <div class="ag__foot">
           <div class="ag-sugg" id="ag-sugg" role="group" aria-label="Suggestions"></div>
@@ -185,9 +195,11 @@
           `<button type="button" class="btn btn--outline" data-intent="${esc(b.intent)}"${b.arg ? ` data-arg="${esc(b.arg)}"` : ""} data-k="btn-${i}">${esc(b.label)}</button>`).join("")}</div>` : ""}
       </article>`;
   }
+  const syncSome = (scope) => scope.querySelectorAll("input[data-some]").forEach((cb) => { cb.indeterminate = cb.dataset.some === "true"; });
   function renderThread(focusCard) {
     thread.innerHTML = S().thread.length ? S().thread.map(cardHTML).join("")
       : `<p class="ag-empty">Ask about your tasks, or pick a suggestion below.</p>`;
+    syncSome(thread);
     const el = focusCard && $(`#card-${focusCard}`);
     if (el) thread.scrollTop = el.offsetTop - thread.offsetTop - 8; // a new card starts at the top of view
     else thread.scrollTop = thread.scrollHeight;
@@ -198,6 +210,7 @@
     const had = el.contains(document.activeElement) ? document.activeElement : null;
     const k = had && had.dataset.k;
     el.outerHTML = cardHTML(cardOf(id));
+    syncSome($(`#card-${id}`));
     if (had) { const n = $(`#card-${id}`); ((k && n.querySelector(`[data-k="${k}"]`)) || $(`#t-${id}`)).focus({ preventScroll: true }); }
   }
 
@@ -220,13 +233,28 @@
     const n = draft ? [...p.ticked].filter(isOpen).length : p.ticked.size; // a task resolved elsewhere drops out
     const ready = p.ids.filter((id) => isOpen(id) || p.status !== "draft");
     const flagged = p.flagged.filter(isOpen);
-    const rows = ready.map((id) => `
+    const tickBox = (id) => `<label class="cb"><input type="checkbox" data-tick="${p.id}" data-id="${id}" data-k="tick-${id}" ${p.ticked.has(id) ? "checked" : ""} ${draft ? "" : "disabled"}
+          aria-label="Include ${esc(task(id).entity)}"><span class="cb__box" aria-hidden="true"></span></label>`;
+    const one = (id, line = true) => `
       <li class="ag-item">
-        <label class="cb"><input type="checkbox" data-tick="${p.id}" data-id="${id}" data-k="tick-${id}" ${p.ticked.has(id) ? "checked" : ""} ${draft ? "" : "disabled"}
-          aria-label="Include ${esc(task(id).entity)}"><span class="cb__box" aria-hidden="true"></span></label>
+        ${tickBox(id)}
         <span class="ag-item__name">${esc(task(id).entity)}</span>${openBtn(id, p.id)}
-        <span class="ag-item__chg">${esc(changeLine(id))}</span>
-      </li>`).join("");
+        ${line ? `<span class="ag-item__chg">${esc(changeLine(id))}</span>` : ""}
+      </li>`;
+    // D35: identical changes share one line with a count; each DCR is one click away
+    const rows = sameChangeGroups(ready).map((g, gi) => {
+      if (g.ids.length < 2) return one(g.ids[0]);
+      const on = g.ids.filter((id) => p.ticked.has(id)).length, open = p.open && p.open.has(gi);
+      return `
+      <li class="ag-item ag-item--group">
+        <label class="cb"><input type="checkbox" data-tick-group="${p.id}" data-ids="${g.ids.join(",")}" data-k="gtick-${gi}" ${on === g.ids.length ? "checked" : ""} ${draft ? "" : "disabled"}
+          data-some="${on > 0 && on < g.ids.length}" aria-label="Include all ${g.ids.length}: ${esc(g.line)}"><span class="cb__box" aria-hidden="true"></span></label>
+        <span class="ag-item__name">${esc(g.line)}</span>
+        <button type="button" class="link-btn ag-item__open" data-expand="${p.id}" data-group="${gi}" data-k="exp-${gi}" aria-expanded="${!!open}" aria-controls="grp-${p.id}-${gi}">${open ? "Hide" : "Show"}<span class="sr-only"> the ${g.ids.length} tasks</span></button>
+        <span class="ag-item__chg">${plural(g.ids.length, "DCR")}, the same change${on < g.ids.length ? ` · ${on} included` : ""}</span>
+        <ul class="ag-items ag-items--nested" id="grp-${p.id}-${gi}" ${open ? "" : "hidden"}>${g.ids.map((id) => one(id, false)).join("")}</ul>
+      </li>`;
+    }).join("");
     const status = { confirming: "Waiting for you to confirm below.", running: "Running below.", done: "Done. The result is below.", cancelled: "You left this plan." }[p.status];
     return `
       <p class="ag-meta">${esc(p.meta)} <b>Approvals are final.</b> A plan holds up to ${CAP} tasks.</p>
@@ -234,6 +262,7 @@
         <ul class="ag-items">${rows}</ul></div>` : ""}
       ${flagged.length ? sectionHTML({ title: `Needs your review · ${flagged.length}`, note: "Not in this plan",
         rows: flagged.map((id) => ({ id, planId: p.id, flag: true, chip: signalOf(id), line: changeLine(id, riskiest(id)), reason: riskiest(id).reasoning, button: "Review this myself" })) }) : ""}
+      ${draft && ready.some((id) => !p.ticked.has(id)) ? `<p class="ag-note ag-note--feedback">Anything you leave out stays in your Inbox. Your choice goes to your governance lead's monthly review of the rules. I don't learn from it by myself.</p>` : ""}
       ${draft ? `<p class="ag-count" aria-live="polite">${n} selected</p>
         <div class="ag-decide">
           <button type="button" class="btn btn--reject" data-plan-act="reject" data-plan-id="${p.id}" data-k="reject" ${n ? "" : 'aria-disabled="true"'}>Reject ${n}</button>
@@ -285,7 +314,8 @@
       verb: c.verb, planId: p.id,
       how: `Each task is checked again just before it's ${approve ? "applied" : "sent"}. A task that changed, or that someone else resolved, is skipped. You can stop at any time.`,
       items: c.ids.map((id) => ({ id, label: task(id).entity })),
-      step: (it) => APP.decide(it.id, c.verb, c.comment.trim()),
+      step: (it) => APP.decide(it.id, c.verb, c.comment.trim(), p.title),
+      comment: c.comment.trim(), plan: p.title,
       onEnd: (run) => {
         p.status = "done";
         if (S().returnTo && S().returnTo.planId === p.id) S().returnTo = null;
@@ -300,9 +330,9 @@
   }
 
   // ---------- Runs: one item at a time, stoppable, logged ----------
-  function startRun({ title, how, items, step, verb = "applied", onEnd, planId }) {
+  function startRun({ title, how, items, step, verb = "applied", onEnd, planId, plan, comment }) {
     const ag = S();
-    const run = { id: `r${++seq}`, title, verb, planId, onEnd, state: "working", stop: false, at: 0,
+    const run = { id: `r${++seq}`, title, verb, planId, plan, comment, step, how, onEnd, state: "working", stop: false, at: 0,
       items: items.map((it) => ({ ...it, outcome: "pending", reason: "" })) };
     ag.runs[run.id] = run;
     const card = say({ kind: "run", runId: run.id, title, how: how || "Each item is checked again just before it's applied. You can stop at any time." });
@@ -332,7 +362,7 @@
     const c = counts(run);
     run.state = run.stop ? "stopped" : !c.applied && c.failed ? "failed" : "done";
     if (run.onEnd) run.onEnd(run);
-    S().activity.unshift({ at: clock(), title: run.title, by: `${APP.reviewer()} with the ${NAME}`, state: run.state, line: countLine(run), verb: run.verb,
+    S().activity.unshift({ at: clock(), title: run.title, plan: run.plan, by: `${APP.reviewer()} with the ${NAME}`, state: run.state, line: countLine(run), verb: run.verb,
       items: run.items.map((it) => ({ label: it.label, outcome: it.outcome, reason: it.reason })) });
     updateCard(run.cardId); renderActivity(); renderRail();
     APP.announce(`${run.title}: ${RUN_STATE[run.state]}. ${countLine(run)}.`);
@@ -350,7 +380,19 @@
         ${run.state === "working" ? `<button type="button" class="btn btn--outline ag-stop" data-stop="${run.id}" data-k="stop" ${run.stop ? 'aria-disabled="true"' : ""}>${run.stop ? "Stopping after this one" : "Stop"}</button>` : ""}
         ${run.note ? `<p class="ag-note">${esc(run.note)}</p>` : ""}
         ${run.follow && run.follow.length ? `<div class="ag-follow">${sectionHTML({ title: "Still yours to decide", rows: run.follow })}</div>` : ""}
+        ${run.state !== "working" && failedOf(run).length && !run.retried ? `<button type="button" class="btn btn--outline" data-retry="${run.id}" data-k="retry">Retry the ${plural(failedOf(run).length, "failed one")}</button>` : ""}
       </div>`;
+  }
+  const failedOf = (run) => run.items.filter((it) => it.outcome === "failed" && isOpen(it.id));
+  // D38: retry the items that failed, with the decision you already confirmed; each is rechecked again
+  function retryRun(id) {
+    const run = S().runs[id]; if (!run) return;
+    const items = failedOf(run); if (!items.length) return;
+    run.retried = true; updateCard(run.cardId);
+    const again = startRun({ title: `Retrying ${plural(items.length, "failed item")}`, verb: run.verb, planId: run.planId, plan: run.plan, comment: run.comment,
+      how: "You already confirmed these. I'm trying again with the same decision, and checking each one first.",
+      items: items.map((it) => ({ id: it.id, label: it.label })), step: run.step });
+    $(`#t-${again.cardId}`).focus({ preventScroll: true });
   }
   function stopRun(id) {
     const run = S().runs[id]; if (!run || run.state !== "working" || run.stop) return;
@@ -367,6 +409,7 @@
       <li class="ag-log__item">
         <p class="ag-log__head"><strong>${esc(e.title)}</strong><span>${esc(e.at)}</span></p>
         <p class="ag-log__by">${RUN_STATE[e.state]} · confirmed by ${esc(e.by)}</p>
+        ${e.plan ? `<p class="ag-log__line">From the plan “${esc(e.plan)}”</p>` : ""}
         <p class="ag-log__line">${esc(e.line)}</p>
         <ul class="ag-log__items">${e.items.map((it) => `<li>${esc(it.label)}: ${it.outcome === "applied" ? cap(e.verb) : OUTCOME[it.outcome]}${it.reason ? `, ${esc(it.reason)}` : ""}</li>`).join("")}</ul>
       </li>`).join("")}</ol>`
@@ -411,11 +454,18 @@
   scrim.addEventListener("click", close);
   $("#ag-form").addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; ask(v); });
   root.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-intent], [data-how], [data-stop], [data-tab], [data-act], [data-open-task], [data-plan-act], [data-confirm-act], #ag-close");
+    const t = e.target.closest("[data-intent], [data-how], [data-stop], [data-retry], [data-expand], [data-tab], [data-act], [data-open-task], [data-plan-act], [data-confirm-act], #ag-close");
     if (!t || (t.getAttribute("aria-disabled") === "true" && !t.dataset.confirmAct)) return; // a blocked confirm explains itself
     if (t.id === "ag-close") return close();
     if (t.dataset.tab) return setTab(t.dataset.tab, true);
     if (t.dataset.stop) return stopRun(t.dataset.stop);
+    if (t.dataset.retry) return retryRun(t.dataset.retry);
+    if (t.dataset.expand) {
+      const p = S().plans[t.dataset.expand], gi = Number(t.dataset.group);
+      p.open = p.open || new Set();
+      p.open.has(gi) ? p.open.delete(gi) : p.open.add(gi);
+      return updateCard(p.cardId);
+    }
     if (t.dataset.act === "open" || t.dataset.act === "back") return open();
     if (t.dataset.how) {
       const c = cardOf(t.dataset.how);
@@ -436,6 +486,13 @@
     if (t.dataset.intent) { runIntent(t.dataset.intent, t.textContent.trim(), t.dataset.arg); }
   });
   root.addEventListener("change", (e) => {
+    const g = e.target.closest("input[data-tick-group]");
+    if (g) {
+      const p = S().plans[g.dataset.tickGroup];
+      g.dataset.ids.split(",").forEach((id) => (g.checked ? p.ticked.add(id) : p.ticked.delete(id)));
+      updateCard(p.cardId); renderRail();
+      return;
+    }
     const cb = e.target.closest("input[data-tick]"); if (!cb) return;
     const p = S().plans[cb.dataset.tick];
     cb.checked ? p.ticked.add(cb.dataset.id) : p.ticked.delete(cb.dataset.id);
@@ -462,7 +519,7 @@
   small.addEventListener("change", () => { const ag = S(); ag.view = small.matches ? "closed" : "panel"; ag.railAuto = false; render(); });
 
   // For checks and later phases
-  window.AGENT = { say, ask, runIntent, startRun, stopRun, open, close, state: S };
+  window.AGENT = { say, ask, runIntent, startRun, stopRun, open, close, state: S, showActivity: () => setTab("activity", true) };
 
   // ---------- Boot: the brief is the agent's first message (stage 2) ----------
   start();
