@@ -484,6 +484,35 @@ Reject, and a flagged row's chip not matching its first field.
 6. Remaining failure modes: "Already resolved by Arjun Rao", a failed item, and correcting a card
    in place.
 
+**Done, 26 Nov,** with section 11's changes. As built:
+
+- Queue: one DCR added, Crestview Holdings Inc (a company name change, Needs review, with a
+  routine website change in the same request). Open DCRs are now 26: 22 routine, 4 flagged.
+  Tidewater's change became an email format change, so no name change is ever High confidence
+  (D42). `queue.js` also holds demo evidence for four changes and the source ranking.
+- Stage 3: "Where should I start?" (due today, then flagged, then groups); plain words set the
+  Inbox's own filters and say what they couldn't filter ("an entity's country"); "the US ones"
+  gets "Which tasks do you mean?"; "What needs my judgment?" lists the flagged ones.
+- Stage 4: a summary card per task, group or selection, flagged changes first, a failed check on
+  top of its row. Evidence opens the eight items (D41): change, signal and reason, other sources
+  with rank and who set the ranking, sent from, requester and note, checks, outside check
+  (labelled Concept, D43), Open in Review DCR. Anything not in the demo data says "Not in this
+  demo". "Why is Company Type flagged?" opens one change with its evidence.
+- 5B: "Open the Company Type change" opens the review panel on that field; the rail offers
+  "Back to the agent", which returns focus to the card.
+- 5C (D40): "Reject the Crestview name change" shows the field, an editable AI draft, and what
+  happens: the name goes back to the requester to fix and resubmit, the website is applied now,
+  and that's final. If another change in the request still needs review ("Reject the Tax ID
+  deletion" on Groton-Mystic), it says to decide that first and offers to open it. Sending runs
+  through `APP.resubmit()`, the same outcome as Resubmit in Review DCR.
+- Stop: the button, or typing "stop".
+- Not built, moved to P5: correcting a card in place when the reviewer says it's wrong.
+
+Checked in headless Chrome: every request above, evidence by mouse and keyboard (focus stays
+on the toggle), send back and the resulting state (resubmitted, 1 applied, 1 returned), the rail
+round trip, stop mid-run, phone width with no sideways scroll, no console errors. The P3.1
+checks still pass.
+
 ### P5 · Stage 6 (follow up) and stage 7 (wrap up)
 
 1. Assign preview "4 tasks to Maria"; result with Change back.
@@ -570,7 +599,7 @@ sources, and synthetic users (labelled simulated walkthroughs, never user testin
 | D37 | History | The task history keeps "Approved by alexander.kirsanov with the Inbox agent" and links to the plan it came from | Rule 16 |
 | D38 | Failed items | The result card offers Retry for failed items. Never a silent partial success | Rule 5 |
 | D39 | Speed warning | **Not in the prototype:** it needs a real baseline. Described in the case study instead | Errors and success, statement 2 |
-| D40 | Reject one change (5C) | Before confirming, the agent says the DCR's other changes will be approved and the task will close, so the requester needs a new DCR for this field. **Replaces** "only that field goes back" in P4 step 4 | Rule 4; Reltio partial rejection |
+| D40 | Reject one change (5C) | Follows the Review DCR design: rejecting a field turns Approve into Resubmit, which sends the rejected fields back to the requester with comments and applies the rest. Before confirming, the agent says both: which field goes back, and which changes are applied now. If another change in the DCR still needs review, it says to decide that first. Corrected 26 Nov: an earlier draft said the task closes and the requester needs a new DCR, which is default Reltio, not this design | Rule 4; Review DCR design |
 | D41 | Evidence card (stage 4) | Failed validation first; values copied from the DCR, never reworded; the signal and its one-line reason; other sources; the sending system; the requester's note; validation results; outside check; Open in Review DCR | Rules 1, 14; Evidence card tab |
 | D42 | Signals | Name changes are always Needs review, like legal type, Tax ID and ownership. Each customer ranks its sources once (concept setting); a match counts only with a source ranked at or above the sender; the card shows which ranking it used | Rule 17; decisions of 26 Nov |
 | D43 | Outside checks | Shown as a **labelled concept**, on demo data: what was found, where, its date and what it matched. Never "verified" or "confirmed" | Rule 15; decision of 26 Nov |

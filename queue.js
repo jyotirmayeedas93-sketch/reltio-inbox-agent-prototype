@@ -2,7 +2,7 @@
  * The one demo queue for the Inbox agent concept (PLAN.md 5.1, 5.2). Demo data only.
  *
  * Every number the agent says comes from this list, never from copy:
- *   25 open DCRs for alexander.kirsanov: 22 routine, 3 flagged
+ *   26 open DCRs for alexander.kirsanov: 22 routine, 4 flagged
  *   14 new since yesterday · 2 due today
  *   7 change only a country code (US to USA): 6 high confidence, 1 needs review
  *
@@ -63,14 +63,19 @@
     ["Ag3PvC24", "Orchard Lane Bakery", "2OlBk9A", "Low", "Open", "James Carter", "2026-11-12T17:31", "2026-11-20", true, null,
       [F("email", "Email", "edited", "Orders@OrchardLane.com", "orders@orchardlane.com", "high", "Format-only change: the same address in lower case.")]],
     ["Iw7YnS59", "Tidewater Marine Services", "6TmSv2I", "Medium", "In Review", "Sarah Mitchell", "2026-11-09T16:20", "2026-11-18", false, null,
-      [F("name", "Name", "edited", "TIDEWATER MARINE SERVICES", "Tidewater Marine Services", "high", "Format-only change: the same name in title case.")], { resolvedBy: "arjun.rao" }],
+      [F("email", "Email", "edited", "Info@TidewaterMarine.com", "info@tidewatermarine.com", "high", "Format-only change: the same address in lower case.")], { resolvedBy: "arjun.rao" }],
     ["Sq5UjB82", "Brightpath Learning Centers", "4BlCn7S", "Low", "Open", "Emily Nguyen", "2026-11-09T14:02", "2026-11-23", false, null,
       [F("phone", "Phone", "edited", "(617) 555-0134", "+1 617 555 0134", "high", "Format-only change: the same number in international format.")]],
     ["Xe2NgZ16", "Kingsley & Rowe LLP", "3KrLp5X", "Medium", "In Review", "James Carter", "2026-11-09T11:37", "2026-11-19", false, null,
       [F("website", "Website", "edited", "kingsleyrowe.com", "https://kingsleyrowe.com", "high", "Matches the value from 2 other sources on this profile.")]],
     ["Fo8LcY47", "Sterling Freight Lines", "7SfLn3F", "Medium", "Open", "David Kowalski", "2026-11-09T09:15", "2026-11-20", false, null, [zip4("60607", "60607-2214")], { failsMidRun: true }],
 
-    // Other flagged: 1.
+    // Other flagged: 2. Crestview is a company name change (always Needs review, D42) with a routine
+    // website change in the same DCR, so it can't join a plan (D34) and shows Resubmit in 5C (D40).
+    ["Cm6HrT29", "Crestview Holdings Inc", "4CvHd2C", "Medium", "In Review", "Emily Nguyen", "2026-11-11T16:10", "2026-11-19", false, null, [
+      F("name", "Name", "edited", "Crestview Holdings Inc", "Crestview Meridian Holdings Inc", "review", "Name changes always need review. The website in this request changes with it."),
+      F("website", "Website", "edited", "crestviewholdings.com", "crestviewmeridian.com", "high", "Matches the value from D&B, which ranks above the sending system for this customer."),
+    ]],
     ["Zr4QxA71", "Aurora Wellness Collective", "5AwCl8Z", "Medium", "Open", "Sarah Mitchell", "2026-11-11T15:44", "2026-11-19", false, null,
       [F("industry", "Industry", "added", null, "Health and wellness", "notvalidated", "No other source holds Industry for this profile.")]],
   ].map(([id, entity, entityId, priority, status, createdBy, createdOn, due, isNew, group, fields, script]) => ({
@@ -95,7 +100,44 @@
     id: `T${i + 1}`, type, entity, more, priority, createdBy, createdOn, status, due, assignee: ME, isNew: false, group: null,
   }));
 
+  // Evidence behind some changes, for the evidence card (D41 to D43). Demo data, written for this
+  // prototype. Outside checks are a concept: no real lookup happens. A change without an entry here
+  // says "Not in this demo" rather than inventing evidence.
+  const evidence = {
+    "3nfvPH35": { system: "Reltio UI, Suggesting mode", fields: {
+      companyType: {
+        sources: [{ name: "D&B", value: "Limited Liability Company (LLC)", updated: "Aug 2026" }, { name: "Salesforce", value: "Limited Liability Company (LLC)", updated: "Sep 2026" }],
+        validation: [{ rule: "Legal type is in the reference list", ok: false, detail: "\u201cGreen Corporation\u201d isn't a legal type in the reference list." }],
+        outside: { source: "Company registry lookup", date: "13 Nov 2026", found: "No registry record for Green Corporation at this address.", matched: "Nothing matched" },
+      },
+      taxId: {
+        sources: [{ name: "D&B", value: "06-1234567", updated: "Aug 2026" }],
+        validation: [{ rule: "Tax ID format", ok: true }],
+      },
+    } },
+    "Yc4KbV19": { system: "Salesforce", fields: {
+      country: {
+        sources: [{ name: "Address service", value: "CA", updated: "Oct 2026" }],
+        validation: [{ rule: "Country agrees with the address", ok: false, detail: "The address service has CA (Canada) for this address." }],
+      },
+    } },
+    "Cm6HrT29": { system: "Salesforce", note: "Renamed after the merger with Meridian Partners. The press release is linked in the request.", fields: {
+      name: {
+        sources: [{ name: "D&B", value: "Crestview Holdings Inc", updated: "Jun 2026" }],
+        validation: [{ rule: "Name format", ok: true }],
+        outside: { source: "News page", date: "4 Nov 2026", found: "Crestview Holdings and Meridian Partners announced a merger under the name Crestview Meridian Holdings.", matched: "The company name and the D-U-N-S number on this profile" },
+      },
+      website: {
+        sources: [{ name: "D&B", value: "crestviewmeridian.com", updated: "Nov 2026" }, { name: "Marketing list", value: "crestviewholdings.com", updated: "Mar 2026" }],
+        validation: [{ rule: "Web address format", ok: true }],
+      },
+    } },
+  };
+
   window.QUEUE = {
+    evidence,
+    // Each customer ranks its sources once (D42, concept setting). Lower number = more trusted.
+    ranking: { by: "your governance lead", on: "3 Nov 2026", order: ["D&B", "Salesforce", "Address service", "Reltio UI, Suggesting mode", "Marketing list"] },
     demoToday: "2026-11-13",
     reviewer: ME,
     // The repo's team plus the two people the agent's demo needs (PLAN.md D25)

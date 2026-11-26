@@ -19,7 +19,7 @@
   const small = window.matchMedia("(max-width: 900px)");
   const STEP_MS = 700; // one item per step, so the reviewer can follow and stop a run
 
-  const KIND = { status: "Answer", fallback: "Answer", list: "Answer", brief: "Brief", plan: "Plan", confirm: "Confirm", run: "Run" };
+  const KIND = { status: "Answer", fallback: "Answer", list: "Answer", brief: "Brief", plan: "Plan", confirm: "Confirm", run: "Run", summary: "Summary", reject: "Send back", clarify: "Question" };
   const RUN_STATE = { working: "Working", "needs-you": "Needs you", done: "Done", failed: "Failed", stopped: "Stopped" };
   const OUTCOME = { pending: "Waiting", working: "Working", applied: "Applied", skipped: "Skipped", failed: "Failed", "not-started": "Not started" };
   const SIGNAL = { high: "High confidence", review: "Needs review", notvalidated: "Not enough signal" };
@@ -43,9 +43,11 @@
   const isOpen = (id) => !APP.state().dcrs[id].resolved;
   const fmtVal = (v) => (v == null || v === "" ? "none" : v);
   // One task's change in a line. `lead` puts a given field first (a flagged row leads with its riskiest field).
+  // One field's change in words. Values are copied from the DCR, never reworded (D41).
+  const fieldLine = (f) => f.change === "deleted" ? `${f.label}: delete ${fmtVal(f.original)}` : f.change === "added" && f.original == null ? `${f.label}: add ${fmtVal(f.value)}` : `${f.label}: ${fmtVal(f.original)} → ${fmtVal(f.value)}`;
   function changeLine(id, lead) {
     const fs = fieldsOf(id), f = lead || fs[0];
-    const one = f.change === "deleted" ? `${f.label}: delete ${fmtVal(f.original)}` : f.change === "added" && f.original == null ? `${f.label}: add ${fmtVal(f.value)}` : `${f.label}: ${fmtVal(f.original)} → ${fmtVal(f.value)}`;
+    const one = fieldLine(f);
     return fs.length > 1 ? `${one}, and ${plural(fs.length - 1, "more change")}` : one;
   }
   const why = (id) => { const f = riskiest(id); return `${SIGNAL[f.confidence]}: ${f.label}`; };
@@ -59,7 +61,14 @@
     });
     return out;
   }
-  const helpers = { task, fieldsOf, riskiest, signalOf, openDcrs, isOpen, changeLine, why, SIGNAL, CAP, plural };
+  // Evidence (D41 to D43): demo data from queue.js; anything missing says so instead of being invented
+  const taskEv = (id) => QUEUE.evidence[id] || {};
+  const evOf = (id, fid) => (taskEv(id).fields || {})[fid] || null;
+  const failedChecks = (id, fid) => ((evOf(id, fid) || {}).validation || []).filter((v) => !v.ok);
+  const rankOf = (name) => QUEUE.ranking.order.indexOf(name) + 1;
+  const fieldOf = (id, fid) => fieldsOf(id).find((f) => f.id === fid);
+  const requester = (id) => { const t = task(id); return (t.meta && t.meta.createdBy) || t.createdBy; };
+  const helpers = { task, fieldsOf, fieldOf, riskiest, signalOf, openDcrs, isOpen, changeLine, fieldLine, why, failedChecks, SIGNAL, CAP, plural };
 
   // ---------- Static frame ----------
   root.innerHTML = `
@@ -120,7 +129,7 @@
     if (APP.taskOpen()) APP.closeTask(); // the full panel and a task's review panel never share the screen
     ag.view = "panel"; ag.railAuto = false;
     render();
-    const back = ag.returnTo && $(`#t-${ag.plans[ag.returnTo.planId].cardId}`);
+    const r = ag.returnTo, back = r && $(`#t-${r.planId ? ag.plans[r.planId].cardId : r.cardId}`);
     ag.returnTo = null; renderRail();
     if (back) { back.scrollIntoView({ block: "start" }); back.focus({ preventScroll: true }); return; }
     if (focus) (ag.tab === "chat" ? input : $("#ag-tab-activity")).focus();
@@ -146,7 +155,7 @@
     const t = text.trim(); if (!t) return;
     you(t);
     const intent = SCRIPT.match(t);
-    intent ? intent.run(ctx) : SCRIPT.fallback(ctx);
+    intent ? intent.run(ctx, undefined, SCRIPT.normalise(t)) : SCRIPT.fallback(ctx);
   }
   function runIntent(id, label, arg) {
     const intent = SCRIPT.byId(id); if (!intent) return;
@@ -160,7 +169,7 @@
   // A task row: name and Open on top, a short line, an optional reason. Flagged rows are tinted.
   const rowHTML = (r) => `
     <li class="ag-item ag-item--row${r.flag ? " ag-item--flag" : ""}">
-      <span class="ag-item__top"><span class="ag-item__name">${esc(task(r.id).entity)}</span>${r.button ? "" : openBtn(r.id, r.planId)}</span>
+      <span class="ag-item__top"><span class="ag-item__name">${esc(r.name || task(r.id).entity)}</span>${r.button || r.noOpen ? "" : openBtn(r.id, r.planId)}</span>
       <span class="ag-item__line">${r.chip ? confChip(r.chip) : ""}<span>${esc(r.line)}</span></span>
       ${r.reason ? `<span class="ag-item__why">${esc(r.reason)}</span>` : ""}
       ${r.button ? `<button type="button" class="btn btn--outline" data-open-task="${r.id}"${r.planId ? ` data-plan="${r.planId}"` : ""} data-k="review-${r.id}">${esc(r.button)}</button>` : ""}
@@ -177,6 +186,8 @@
     if (c.kind === "brief") inner = `<ul class="ag-facts">${c.facts.map((f) =>
       `<li class="ag-fact"><span class="ag-fact__n">${f.n}</span><span class="ag-fact__t">${esc(f.text)}${f.strong ? `<b>${esc(f.strong)}</b>` : ""}</span></li>`).join("")}</ul>`;
     if (c.kind === "plan") inner = planHTML(plan);
+    if (c.kind === "summary") inner = `<ul class="ag-items">${c.items.map((it) => summaryRow(c, it)).join("")}</ul>`;
+    if (c.kind === "reject") inner = rejectHTML(c);
     if (c.kind === "confirm") inner = confirmHTML(c, plan);
     if (run) inner += runHTML(run);
     if (c.sections) inner += c.sections.map(sectionHTML).join("");
@@ -212,6 +223,78 @@
     el.outerHTML = cardHTML(cardOf(id));
     syncSome($(`#card-${id}`));
     if (had) { const n = $(`#card-${id}`); ((k && n.querySelector(`[data-k="${k}"]`)) || $(`#t-${id}`)).focus({ preventScroll: true }); }
+  }
+
+  // ---------- Stage 4: summary rows and the evidence card (D41 to D43) ----------
+  // A row per change: failed check first (D41), then the signal and the change; Evidence opens the card.
+  function summaryRow(c, { id, fid }) {
+    const f = fieldOf(id, fid), key = `${id}:${fid}`, open = c.open && c.open.has(key), fails = failedChecks(id, fid);
+    return `
+      <li class="ag-item ag-item--row${f.confidence !== "high" ? " ag-item--flag" : ""}">
+        <span class="ag-item__top"><span class="ag-item__name">${c.multi ? `${esc(task(id).entity)} · ` : ""}${esc(f.label)}</span>
+          <button type="button" class="link-btn ag-item__open" data-ev="${c.id}" data-key="${key}" data-k="ev-${key}" aria-expanded="${!!open}" aria-controls="ev-${c.id}-${id}-${fid}">${open ? "Hide evidence" : "Evidence"}<span class="sr-only"> for ${esc(f.label)}</span></button></span>
+        ${fails.map((v) => `<span class="ag-ev__fail">${icon("error_outline", 14)}<span>Failed check: ${esc(v.rule)}</span></span>`).join("")}
+        <span class="ag-item__line">${confChip(f.confidence)}<span>${esc(fieldLine(f))}</span></span>
+        ${open ? `<div class="ag-ev" id="ev-${c.id}-${id}-${fid}">${evidenceHTML(id, f, c.id)}</div>` : ""}
+      </li>`;
+  }
+  function evidenceHTML(id, f, cardId) {
+    const t = task(id), te = taskEv(id), e = evOf(id, f.id) || {};
+    const fails = (e.validation || []).filter((v) => !v.ok);
+    const nd = `<span class="ag-ev__nd">Not in this demo</span>`;
+    const src = (e.sources || []).map((x) => `<li>${esc(x.name)} <span class="ag-ev__rank">rank ${rankOf(x.name)}</span>: ${esc(fmtVal(x.value))}${x.updated ? `, updated ${esc(x.updated)}` : ""}</li>`).join("");
+    const checks = (e.validation || []).map((v) => `<li class="${v.ok ? "is-ok" : "is-fail"}">${icon(v.ok ? "done" : "error_outline", 14)}<span>${esc(v.rule)}${v.ok ? ": passed" : `: failed. ${esc(v.detail || "")}`}</span></li>`).join("");
+    return `
+      ${fails.map((v) => `<p class="ag-ev__fail ag-ev__fail--lead">${icon("error_outline", 16)}<span><b>Failed check: ${esc(v.rule)}.</b> ${esc(v.detail || "")}</span></p>`).join("")}
+      <dl class="ag-ev__list">
+        <dt>Change</dt><dd>${esc(fieldLine(f))}</dd>
+        <dt>Signal</dt><dd>${confChip(f.confidence)}<span>${esc(f.reasoning || "")}</span></dd>
+        <dt>Other sources</dt><dd>${src ? `<ul class="ag-ev__ul">${src}</ul><span class="ag-ev__meta">Source ranking set by ${esc(QUEUE.ranking.by)} on ${esc(QUEUE.ranking.on)}. A concept setting.</span>` : nd}</dd>
+        <dt>Sent from</dt><dd>${te.system ? `${esc(te.system)} <span class="ag-ev__rank">rank ${rankOf(te.system)}</span>` : nd}</dd>
+        <dt>Requester</dt><dd>${esc(requester(id))}${te.note ? `: “${esc(te.note)}”` : te.system ? ". No note." : ""}</dd>
+        <dt>Checks</dt><dd>${checks ? `<ul class="ag-ev__ul ag-ev__ul--checks">${checks}</ul>` : nd}</dd>
+        <dt>Outside check</dt><dd>${e.outside ? `<span class="tag tag--concept">Concept</span> ${esc(e.outside.source)}, ${esc(e.outside.date)}: ${esc(e.outside.found)} <span class="ag-ev__meta">What it matched: ${esc(e.outside.matched)}. Read the page before you rely on it.</span>` : `<span class="ag-ev__nd">None for this change</span>`}</dd>
+      </dl>
+      ${isOpen(id) ? `<button type="button" class="btn btn--outline" data-open-task="${id}" data-field="${f.id}" data-card="${cardId}" data-k="open-${id}-${f.id}">Open in Review DCR</button>` : ""}`;
+  }
+
+  // ---------- 5C: send one change back (D40, the Review DCR design's Resubmit) ----------
+  function rejectHTML(c) {
+    const f = fieldOf(c.taskId, c.fieldId), t = { createdBy: requester(c.taskId) };
+    const others = fieldsOf(c.taskId).filter((x) => x.id !== c.fieldId && x.status !== "rejected");
+    const blockers = others.filter((x) => x.confidence !== "high");
+    const line = `<p class="ag-item__line">${confChip(f.confidence)}<span>${esc(fieldLine(f))}</span></p>`;
+    if (c.state === "done") return `${line}<p class="ag-note">Sent. ${esc(f.label)} went back to ${esc(t.createdBy)}, and the other ${plural(others.length, "change")} ${others.length === 1 ? "was" : "were"} applied. It's in Activity.</p>`;
+    if (c.state === "back") return `${line}<p class="ag-note">You left this. Nothing was sent.</p>`;
+    if (blockers.length) {
+      const names = blockers.map((x) => x.label).join(" and ");
+      return `${line}
+        <p class="ag-final ag-final--warn">${icon("error_outline", 16)}<span>${esc(names)} ${blockers.length === 1 ? "still needs" : "still need"} your review. Sending ${esc(f.label)} back applies every change you don't send back, so decide ${blockers.length === 1 ? "it" : "them"} first.</span></p>
+        <div class="ag-decide">${blockers.map((x) => `<button type="button" class="btn btn--outline" data-open-task="${c.taskId}" data-field="${x.id}" data-card="${c.id}" data-k="open-${x.id}">Open ${esc(x.label)}</button>`).join("")}
+          <button type="button" class="btn btn--outline" data-rej-act="back" data-rej-id="${c.id}" data-k="back">Go back</button></div>`;
+    }
+    return `${line}
+      <div class="ag-comment"><label class="field__label" for="rc-${c.id}">Comment for ${esc(t.createdBy)} <span class="ag-draft">AI draft. Edit before sending</span></label>
+        <textarea class="comment-dlg__input ag-comment__input" id="rc-${c.id}" data-rcomment="${c.id}" data-k="comment" rows="4">${esc(c.comment)}</textarea></div>
+      <div class="ag-sec"><p class="ag-sec__h"><span>What happens if you send it</span></p>
+        <ul class="ag-plain">
+          <li>${esc(f.label)} goes back to ${esc(t.createdBy)} with your comment, to fix and resubmit.</li>
+          ${others.length === 1 ? `<li>The other change in this request, ${esc(others[0].label)}, is applied now.</li>` : others.length ? `<li>The other ${others.length} changes in this request are applied now: ${esc(others.map((x) => x.label).join(", "))}.</li>` : ""}
+        </ul></div>
+      ${others.length ? `<p class="ag-final">${icon("error_outline", 16)}<span>This is final. Applied changes can't be undone.</span></p>` : ""}
+      <div class="ag-decide">
+        <button type="button" class="btn btn--outline" data-rej-act="back" data-rej-id="${c.id}" data-k="back">Go back</button>
+        <button type="button" class="btn btn--reject" data-rej-act="go" data-rej-id="${c.id}" data-k="go" ${c.comment.trim() ? "" : 'aria-disabled="true"'}>${others.length ? `Send back and apply ${others.length}` : "Send back"}</button>
+      </div>`;
+  }
+  function rejectAct(c, act) {
+    if (act === "back") { c.state = "back"; updateCard(c.id); return; }
+    if (!c.comment.trim()) { APP.announce("Add a comment for the requester first."); $(`#rc-${c.id}`).focus(); return; }
+    const f = fieldOf(c.taskId, c.fieldId), t = task(c.taskId);
+    c.state = "done"; updateCard(c.id);
+    startRun({ title: `Sending ${f.label} back`, verb: "sent back",
+      how: "The request is checked again just before it's sent. You can stop at any time.",
+      items: [{ id: c.taskId, label: t.entity }], step: (it) => APP.resubmit(it.id, c.fieldId, c.comment.trim()) });
   }
 
   // ---------- Plans (D29): ready ones ticked, flagged ones apart and never ticked ----------
@@ -433,33 +516,43 @@
     const st = $("#ag-rail-state");
     st.hidden = !live;
     if (live) { st.className = `ag-rail__state ag-run--${live.state}`; st.innerHTML = `<span class="ag-run__dot" aria-hidden="true"></span><span>${RUN_STATE[live.state]}</span>`; }
-    const back = $("#ag-rail-back"), r = S().returnTo, p = r && S().plans[r.planId];
-    back.hidden = !p;
+    const back = $("#ag-rail-back"), r = S().returnTo, p = r && r.planId && S().plans[r.planId];
+    back.hidden = !r;
     if (p) back.textContent = `Back to your plan · ${[...p.ticked].filter(isOpen).length} ready`;
+    else if (r) back.textContent = "Back to the agent";
   }
 
   // ---------- Suggestions ----------
   function renderSugg() {
-    $("#ag-sugg").innerHTML = SCRIPT.intents.filter((i) => i.chip).map((i) =>
+    const first = ["brief", "triage", "summarise", "show-all"];
+    $("#ag-sugg").innerHTML = SCRIPT.intents.filter((i) => i.chip).sort((a, b) => first.indexOf(a.id) - first.indexOf(b.id)).map((i) =>
       `<button type="button" class="ag-chip" data-intent="${i.id}">${esc(i.chip)}</button>`).join("");
   }
 
   function render() { applyView(); setTab(S().tab); renderThread(); renderActivity(); renderRail(); renderSugg(); }
 
   // What agent-script.js handlers get
-  const ctx = { app: APP, queue: QUEUE, h: helpers, say, canDo: () => SCRIPT.offers, showTab: (t) => setTab(t, true), startRun, makePlan, showPlan, plans: () => S().plans };
+  const ctx = { app: APP, queue: QUEUE, h: helpers, say, canDo: () => SCRIPT.offers, showTab: (t) => setTab(t, true), startRun, makePlan, showPlan, plans: () => S().plans,
+    stopAll: () => Object.values(S().runs).filter((r) => r.state === "working").map((r) => (stopRun(r.id), r)),
+    openField: (id, fieldId, cardId) => { if (cardId) S().returnTo = { cardId }; APP.openTask(id, { fieldId }); renderRail(); } };
 
   // ---------- Events ----------
   toggle.addEventListener("click", () => (S().view === "panel" ? close() : open()));
   scrim.addEventListener("click", close);
   $("#ag-form").addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; ask(v); });
   root.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-intent], [data-how], [data-stop], [data-retry], [data-expand], [data-tab], [data-act], [data-open-task], [data-plan-act], [data-confirm-act], #ag-close");
-    if (!t || (t.getAttribute("aria-disabled") === "true" && !t.dataset.confirmAct)) return; // a blocked confirm explains itself
+    const t = e.target.closest("[data-intent], [data-how], [data-stop], [data-retry], [data-expand], [data-ev], [data-rej-act], [data-tab], [data-act], [data-open-task], [data-plan-act], [data-confirm-act], #ag-close");
+    if (!t || (t.getAttribute("aria-disabled") === "true" && !t.dataset.confirmAct && !t.dataset.rejAct)) return; // a blocked confirm explains itself
     if (t.id === "ag-close") return close();
     if (t.dataset.tab) return setTab(t.dataset.tab, true);
     if (t.dataset.stop) return stopRun(t.dataset.stop);
     if (t.dataset.retry) return retryRun(t.dataset.retry);
+    if (t.dataset.rejAct) return rejectAct(cardOf(t.dataset.rejId), t.dataset.rejAct);
+    if (t.dataset.ev) {
+      const c = cardOf(t.dataset.ev); c.open = c.open || new Set();
+      c.open.has(t.dataset.key) ? c.open.delete(t.dataset.key) : c.open.add(t.dataset.key);
+      return updateCard(c.id);
+    }
     if (t.dataset.expand) {
       const p = S().plans[t.dataset.expand], gi = Number(t.dataset.group);
       p.open = p.open || new Set();
@@ -477,7 +570,8 @@
     if (t.dataset.openTask) {
       const p = t.dataset.plan && S().plans[t.dataset.plan];
       if (p && p.status === "draft") S().returnTo = { planId: p.id }; // the rail offers the way back
-      APP.openTask(t.dataset.openTask);
+      else if (t.dataset.card) S().returnTo = { cardId: t.dataset.card };
+      APP.openTask(t.dataset.openTask, { fieldId: t.dataset.field });
       renderRail();
       return;
     }
@@ -499,6 +593,13 @@
     updateCard(p.cardId); renderRail();
   });
   root.addEventListener("input", (e) => {
+    const rc = e.target.closest("textarea[data-rcomment]");
+    if (rc) {
+      const c = cardOf(rc.dataset.rcomment); c.comment = rc.value;
+      const go = $(`#card-${c.id} [data-rej-act="go"]`);
+      if (go) c.comment.trim() ? go.removeAttribute("aria-disabled") : go.setAttribute("aria-disabled", "true");
+      return;
+    }
     const ta = e.target.closest("textarea[data-comment]"); if (!ta) return;
     const c = cardOf(ta.dataset.comment); c.comment = ta.value;
     const go = $(`#card-${c.id} [data-confirm-act="go"]`);

@@ -4,15 +4,17 @@ A scripted, working prototype of the **Inbox agent**: a chat panel inside the Re
 
 > **This is a concept.** It isn't a Reltio product, and it isn't part of Reltio AgentFlow. All names and numbers are demo data. The agent is scripted: it recognises a set of buttons and phrases, each with a designed response. It covers DCRs only.
 
-**Status:** in progress. The build plan is in [PLAN.md](PLAN.md). Built so far: the brief, approving or rejecting similar changes together, and the agent saying no. Triage, summaries, single rejects, assigning and the wrap-up come next.
+**Status:** in progress. The build plan is in [PLAN.md](PLAN.md); section 11 lists what the 26 Nov user research changed. Built so far: the brief, where to start, plain-words filters, summaries with an evidence card, approving or rejecting similar changes together, opening one change, sending one change back, Stop, and the agent saying no. Assigning and the wrap-up come next.
 
-**Try the agent so far (about 3 minutes):**
-1. Open the Inbox. The **Inbox agent** is docked on the right with its brief: 14 new, 2 due today, 7 that only change a country code. (Under 900px wide, open it from the **Inbox agent** button in the header; it comes up as a bottom sheet.)
-2. **Handle the 7 together.** The Inbox filters to those 7. The plan ticks the 6 routine ones and lists Lakeshore Credit Union apart, unticked, with its reason. Untick any to leave it out.
-3. **Review this myself** opens Lakeshore in the review panel; the agent shrinks to a rail with **Back to your plan**.
-4. **Approve 6.** The confirmation names all 6 and says it's final. Approve, and watch each one rechecked: Bluegate Supply Co is skipped because it changed since the plan. The result keeps Bluegate and Lakeshore as yours to decide, and everything is logged in **Activity**. Open an approved task's View DCR: "Approved by alexander.kirsanov with the Inbox agent".
-5. Type **approve everything**. The agent says no, offers the 22 routine changes in plans of 20 and 2, and lists the 3 that need your judgment. Running the plans shows the other failure modes: one task already resolved by Arjun Rao, one that fails.
-6. **Reject** works the same way and needs a comment for the requesters. Anything the demo doesn't know gets "I can't do that in this demo yet". Each answer's **AI** label shows how it was made. **Reset demo** starts over.
+**Try the agent (about 5 minutes):**
+1. Open the Inbox. The **Inbox agent** is docked on the right with its brief: 14 new, 2 due today, 7 that only change a country code. The line under its tabs says what it does: it prepares, you approve every change, and it doesn't learn from your changes by itself. (Under 900px wide, open it from the **Inbox agent** button in the header; it comes up as a bottom sheet.)
+2. **Where should I start?** Due today first, then what needs your judgment, then routine groups as plans.
+3. **Handle the 7 together.** The six identical changes share one row ("Country: US → USA, 6 DCRs"); **Show** lists each one. Lakeshore Credit Union sits apart, unticked, with its reason. Untick something and the plan says where that choice goes.
+4. **Approve 6.** The confirmation names all 6 and says it's final. Each one is rechecked: Bluegate Supply Co is skipped because it changed since the plan. Open an approved task's View DCR: it names the plan, with a link to Activity.
+5. **What's risky in Groton-Mystic?** A line per change, flagged ones first, a failed check on top. **Evidence** opens the card: values copied from the request, the signal and its reason, other sources with their rank, where it came from, the requester, checks, and an outside check shown as a concept.
+6. **Reject the Tax ID deletion, ask for proof.** The agent won't send it yet: Company Type still needs review, and sending one change back applies the rest. Then try **Reject the Crestview name change**: a drafted comment you can edit, and what happens to the website change, before anything is sent.
+7. **Open the Company Type change** lands on that field in the review panel; the agent shrinks to a rail with **Back to the agent**.
+8. Type **show me high-priority DCRs due this week**, **the US ones**, or **approve everything**, and **stop** while a plan runs. Anything the demo doesn't know gets "I can't do that in this demo yet". Each answer's **AI** label shows how it was made. **Reset demo** starts over.
 
 **Live demo:** not published yet.
 
@@ -92,7 +94,7 @@ index.html                    page structure: profile (start) and inbox views, R
 styles.css                    styles, built from DS tokens (plus the "Figma layer" of unbound values)
 icons.js                      DS Material icons exported from Figma
 data.js                       profile cards and Workflow requests, and the Figma DCR: 8 field changes, confidence levels, reasoning copy
-queue.js                      the one demo queue for the Inbox agent concept: 25 DCRs and 6 other tasks; every count derives from it
+queue.js                      the one demo queue for the Inbox agent concept: 26 DCRs and 6 other tasks, plus demo evidence; every count derives from it
 agent-script.js               the agent's scripted brain: the phrases it recognises and its designed answers
 agent.js                      the agent panel: docked panel, rail, bottom sheet, cards, runs with Stop, Activity
 agent.css                     agent styles, from DS tokens only
@@ -108,7 +110,7 @@ The UI is always derived from one state object. Tallies and summaries are comput
 ## What's real and what's prototype
 
 - **From the Figma design file:** the profile's attribute cards and Workflow requests, the inbox rows, field names, values, change types, confidence levels, the reasoning for flagged fields (Company Type and Tax ID), and the dialog and comment copy.
-- **Demo queue (Inbox agent concept):** the Inbox lists 25 DCRs and 6 other tasks from `queue.js`. Apart from Groton-Mystic, every entity, value and reasoning line there was written for this concept and is demo data. The other task types keep their names from the Figma Inbox, with dates moved into the demo week. The demo date is fixed at 13 Nov 2026, so "due today" never drifts. Signal labels follow the concept's wording: High confidence, Needs review, Not enough signal (Figma: High Confidence, Needs review, Not Validated).
+- **Demo queue (Inbox agent concept):** the Inbox lists 26 DCRs and 6 other tasks from `queue.js`. Apart from Groton-Mystic, every entity, value and reasoning line there was written for this concept and is demo data. The other task types keep their names from the Figma Inbox, with dates moved into the demo week. The demo date is fixed at 13 Nov 2026, so "due today" never drifts. Signal labels follow the concept's wording: High confidence, Needs review, Not enough signal (Figma: High Confidence, Needs review, Not Validated).
 - **Written for this prototype:** Figma shows only an info icon for *High confidence* fields, so that reasoning copy was written here. It is marked `draftCopy: true` in `data.js`. The snack bar is the DS Snack Bar, because Figma has no confirmation frame. The "Remove rejection?" confirmation isn't in Figma either. It reuses the comment dialog shell and is built only from DS tokens.
 - **Derived, not static:** the confidence summary, tally and comment count are calculated from the data, so they can differ from the static numbers on the Figma canvas.
 - **Demo data, not a live model.**

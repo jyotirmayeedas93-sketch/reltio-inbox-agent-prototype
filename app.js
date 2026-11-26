@@ -1957,6 +1957,25 @@
       renderInbox();
       return { outcome: "applied" };
     },
+    // 5C (D40): send one field back with a comment and apply the rest, as Resubmit does in Review DCR.
+    // Returns { outcome, reason } like decide(). Refuses if another change still needs review.
+    resubmit(id, fieldId, comment) {
+      const t = taskById(id), d = t && state.dcrs[id];
+      if (!d) return { outcome: "failed", reason: "Not a data change request" };
+      if (d.resolved) return { outcome: "skipped", reason: "Already decided" };
+      const keep = state.current;
+      state.current = id;
+      const f = field(fieldId);
+      f.status = "rejected";
+      state.comments.push({ id: ++state.seq, fieldId: f.id, kind: "rejection", text: comment, at: now() });
+      const t2 = tally();
+      state.resolved = { kind: "resubmitted", applied: state.fields.length - t2.rejected, rejected: t2.rejected, at: now(), via: "Inbox agent", plan: null };
+      state.current = keep;
+      state.selected.delete(id);
+      if (!panel.hidden && state.current === id) closePanel({ focus: false });
+      renderInbox();
+      return { outcome: "applied" };
+    },
     taskOpen: () => !panel.hidden,
     myTasks: () => myTasks(),
     visibleTasks: () => visibleTasks(),
