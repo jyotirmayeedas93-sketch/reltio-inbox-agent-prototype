@@ -2,6 +2,10 @@
 
 13 Nov 2026 · status: P0 to P3 done; check with Jyotirmayee before P4
 
+**Update 26 Nov 2026:** the build paused from 13 to 26 Nov for user research. The research is
+done and the decision is go. Section 11 lists what it changes in P0 to P3 and in the phases still
+to build. Where section 11 and an earlier section disagree, section 11 wins.
+
 The Inbox agent is a **concept**: a scripted chat panel docked in the Reltio Inbox that helps a
 Data Steward Manager clear a batch of DCRs in one sitting. It prepares, explains and drafts; the
 reviewer decides. It isn't a Reltio product and isn't part of Reltio AgentFlow. Every name and
@@ -534,3 +538,69 @@ checks are in the Review Flow doc. Note what changed.
 | Q9 | Agent panel width 360px; phone sheet below 900px | P2 | **Answered:** as drafted, after the mock review (D26 to D28) |
 | Q10 | Stage 1: show anything at all (one urgent line in the Inbox), or leave it to the case study? | P5 | One line, only for an urgent task |
 | Q11 | Inbox filters sit in the sidebar, which the original hides below 1100px. On tablet and phone only the chips show | P2 | Leave as is; on small screens the agent's sheet is the way to filter |
+
+---
+
+## 11. 26 Nov: what the research changes
+
+Between 13 and 26 Nov the build paused for user research, following the six chapters of the
+Google PAIR Guidebook. Evidence came from Jyotirmayee's past Reltio research, web and secondary
+sources, and synthetic users (labelled simulated walkthroughs, never user testing).
+
+- **Research plan:** Claude Doc `4ca49aa1-f981-4bc8-995a-7b30e8c8c517`, one tab per step. The
+  design rules are numbered across three tabs: Team exercises (rules 1 to 8), Attitude research
+  (9 to 11) and Walkthroughs (12 to 18). Success statements and the five prototype checks are in
+  the Errors and success tab.
+- **Spec:** the Review Flow doc has 26 suggestions from the research. Jyotirmayee chose (26 Nov)
+  to judge them in the prototype rather than on paper, so build from the suggested version. If she
+  rejects something after trying it, change it here and in the doc.
+- **Decision (26 Nov):** go, with the narrower scope. The agent sorts, explains and prepares
+  plans; the reviewer approves every change. Auto-approving format-only changes was considered
+  and rejected.
+
+### 11.1 Decisions added or changed
+
+| # | Topic | Decision | Rule or source |
+|---|---|---|---|
+| D32 | Hosting | **GitHub Pages on**, from `main`, root folder; Jyotirmayee switches it on. Replaces D15 | Chat, 26 Nov |
+| D33 | Scope | Still **DCRs only** (D5 stands). Path 5D waits for the Match Review screens | Chat, 26 Nov |
+| D34 | Whole DCRs in plans | A DCR joins a plan only when every change in it is High confidence, because a plan approves the whole DCR. **Already true:** `isRoutine()` uses the riskiest change (D12). Keep it that way | Rule 12 |
+| D35 | Identical changes | In a plan, identical changes share one line with a count ("US to USA · 6 DCRs"), each DCR one click away. Anything different gets its own line with before and after values | Rule 13 |
+| D36 | First message | The brief says "You approve every change." and "I don't learn from your changes by myself." Avoid "checked plan" in any copy | Rules 11, 18 |
+| D37 | History | The task history keeps "Approved by alexander.kirsanov with the Inbox agent" and links to the plan it came from | Rule 16 |
+| D38 | Failed items | The result card offers Retry for failed items. Never a silent partial success | Rule 5 |
+| D39 | Speed warning | **Not in the prototype:** it needs a real baseline. Described in the case study instead | Errors and success, statement 2 |
+| D40 | Reject one change (5C) | Before confirming, the agent says the DCR's other changes will be approved and the task will close, so the requester needs a new DCR for this field. **Replaces** "only that field goes back" in P4 step 4 | Rule 4; Reltio partial rejection |
+| D41 | Evidence card (stage 4) | Failed validation first; values copied from the DCR, never reworded; the signal and its one-line reason; other sources; the sending system; the requester's note; validation results; outside check; Open in Review DCR | Rules 1, 14; Evidence card tab |
+| D42 | Signals | Name changes are always Needs review, like legal type, Tax ID and ownership. Each customer ranks its sources once (concept setting); a match counts only with a source ranked at or above the sender; the card shows which ranking it used | Rule 17; decisions of 26 Nov |
+| D43 | Outside checks | Shown as a **labelled concept**, on demo data: what was found, where, its date and what it matched. Never "verified" or "confirmed" | Rule 15; decision of 26 Nov |
+| D44 | Grouping | The agent groups by customer as well as by look-alike change; the reviewer picks the view | Decision of 26 Nov |
+| D45 | Typing | Buttons and suggested actions first; typing is for one-off questions | Rule 10 |
+| D46 | Feedback | After an untick or "Review this myself", the agent says where feedback goes (a governance lead's monthly review), never "I'll learn from this" | Rules 7, 11 |
+
+### 11.2 Fixes to what's built (P3.1, before P4)
+
+1. Brief: add the two lines in D36.
+2. Plan card: collapse identical changes (D35).
+3. Result card: Retry for failed items (D38).
+4. Task history and Activity: link to the plan (D37).
+5. Search all copy for "checked" and "verified"; reword where it means the agent's checks.
+
+Gate: the P3 checks still pass (numbers, untick, review-myself round trip, confirm, run, Reset
+demo), plus the four fixes above.
+
+### 11.3 Changes to the phases still to build
+
+- **P4:** step 2 becomes the evidence card (D41 to D43), not only a summary; step 4 follows D40.
+  Add one demo DCR with a company name change (Needs review always, with an outside check shown as
+  a concept) so D42 and D43 can be seen.
+- **P5:** after an untick, the feedback note (D46). Grouping by customer (D44) as a brief button.
+- **P6:** add the five prototype checks from the Errors and success tab to the run-through.
+- **P7:** the simulated walkthroughs are done, in the research plan. P7 becomes: run the five
+  prototype checks with anyone available, or present them as the test plan.
+
+### 11.4 Open questions added by the research
+
+Which outside data each customer licenses; whether customers have standard rejection reasons;
+whether hard cases can go to a senior colleague today; who decides a reviewer gets smaller plans;
+whether a source ranking change recalculates existing signals. None blocks P3.1 or P4.
