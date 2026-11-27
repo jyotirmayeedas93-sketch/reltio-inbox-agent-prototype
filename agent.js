@@ -395,15 +395,15 @@
     startRun({
       title: `${approve ? "Approving" : "Rejecting"} ${plural(c.ids.length, p.noun)}`,
       verb: c.verb, planId: p.id,
-      how: `Each task is checked again just before it's ${approve ? "applied" : "sent"}. A task that changed, or that someone else resolved, is skipped. You can stop at any time.`,
+      how: `Each task is checked again just before it's ${approve ? "applied" : "sent"}. If one changed, or someone already decided it, I don't ${approve ? "approve" : "reject"} it and I tell you why. You can stop at any time.`,
       items: c.ids.map((id) => ({ id, label: task(id).entity })),
       step: (it) => APP.decide(it.id, c.verb, c.comment.trim(), p.title),
       comment: c.comment.trim(), plan: p.title,
       onEnd: (run) => {
         p.status = "done";
         if (S().returnTo && S().returnTo.planId === p.id) S().returnTo = null;
-        const left = run.items.filter((it) => it.outcome === "failed" || (it.outcome === "skipped" && !/^Already/.test(it.reason)))
-          .map((it) => ({ id: it.id, flag: true, line: it.reason }));
+        const left = run.items.filter((it) => it.outcome === "failed" || (it.outcome === "skipped" && it.code !== "decided"))
+          .map((it) => ({ id: it.id, flag: true, line: MSG.cap(it.reason) }));
         const flagged = p.flagged.filter(isOpen).map((id) => ({ id, flag: true, line: why(id) }));
         run.follow = [...left, ...flagged];
         run.note = approve ? `Each approved task's history reads "Approved by ${APP.reviewer()} with the ${NAME}". It's all in Activity.` : "Each rejected request went back to its requester with your comment. It's all in Activity.";
@@ -437,20 +437,23 @@
   const counts = (run) => run.items.reduce((m, it) => ({ ...m, [it.outcome]: (m[it.outcome] || 0) + 1 }), {});
   function countLine(run) {
     const c = counts(run);
-    return [["applied", run.verb], ["skipped", "skipped"], ["failed", "failed"], ["not-started", "not started"]]
+    return [["applied", run.verb], ["skipped", `not ${run.verb}`], ["failed", "couldn't be saved"], ["not-started", "not started"]]
       .filter(([k]) => c[k]).map(([k, l]) => `${c[k]} ${l}`).join(" · ");
   }
   function finish(run, i) {
-    run.items.slice(i).forEach((it) => { if (it.outcome === "pending" || it.outcome === "working") it.outcome = "not-started"; });
+    // O5: the reason shows once, on the first item not started, so the list doesn't repeat it
+    let said = false;
+    run.items.slice(i).forEach((it) => { if (it.outcome === "pending" || it.outcome === "working") { Object.assign(it, { outcome: "not-started", reason: said ? "" : MSG.outcome.notStarted() }); said = true; } });
     const c = counts(run);
     run.state = run.stop ? "stopped" : !c.applied && c.failed ? "failed" : "done";
     if (run.onEnd) run.onEnd(run);
     S().activity.unshift({ at: clock(), title: run.title, plan: run.plan, by: `${APP.reviewer()} with the ${NAME}`, state: run.state, line: countLine(run), verb: run.verb,
-      items: run.items.map((it) => ({ label: it.label, outcome: it.outcome, reason: it.reason })) });
+      items: run.items.map((it) => ({ label: it.label, outcome: it.outcome, reason: it.reason, label2: outcomeLabel(run, it) })) });
     updateCard(run.cardId); renderActivity(); renderRail();
     APP.announce(`${run.title}: ${RUN_STATE[run.state]}. ${countLine(run)}.`);
   }
-  const outcomeLabel = (run, it) => (it.outcome === "applied" ? cap(run.verb) : OUTCOME[it.outcome]);
+  // "Approved", "Not approved: <why>", "Not started: <why>" (D47 outcome patterns)
+  const outcomeLabel = (run, it) => (it.outcome === "applied" ? cap(run.verb) : it.outcome === "skipped" || it.outcome === "failed" ? `Not ${run.verb}` : OUTCOME[it.outcome]);
   function runHTML(run) {
     const done = run.items.filter((it) => !["pending", "working"].includes(it.outcome)).length;
     return `
@@ -459,7 +462,7 @@
           <span class="ag-run__count">${run.state === "working" ? `${done} of ${run.items.length}` : esc(countLine(run))}</span></p>
         <ol class="ag-run__items">${run.items.map((it) => `
           <li class="ag-run__item is-${it.outcome}"><span class="ag-run__label">${esc(it.label)}</span>
-            <span class="ag-run__outcome">${outcomeLabel(run, it)}${it.reason ? `: ${esc(it.reason.charAt(0).toLowerCase() + it.reason.slice(1))}` : ""}</span></li>`).join("")}</ol>
+            <span class="ag-run__outcome">${outcomeLabel(run, it)}${it.reason ? `: ${esc(it.reason)}` : ""}</span></li>`).join("")}</ol>
         ${run.state === "working" ? `<button type="button" class="btn btn--outline ag-stop" data-stop="${run.id}" data-k="stop" ${run.stop ? 'aria-disabled="true"' : ""}>${run.stop ? "Stopping after this one" : "Stop"}</button>` : ""}
         ${run.note ? `<p class="ag-note">${esc(run.note)}</p>` : ""}
         ${run.follow && run.follow.length ? `<div class="ag-follow">${sectionHTML({ title: "Still yours to decide", rows: run.follow })}</div>` : ""}
@@ -494,7 +497,7 @@
         <p class="ag-log__by">${RUN_STATE[e.state]} · confirmed by ${esc(e.by)}</p>
         ${e.plan ? `<p class="ag-log__line">From the plan “${esc(e.plan)}”</p>` : ""}
         <p class="ag-log__line">${esc(e.line)}</p>
-        <ul class="ag-log__items">${e.items.map((it) => `<li>${esc(it.label)}: ${it.outcome === "applied" ? cap(e.verb) : OUTCOME[it.outcome]}${it.reason ? `, ${esc(it.reason)}` : ""}</li>`).join("")}</ul>
+        <ul class="ag-log__items">${e.items.map((it) => `<li>${esc(it.label)}: ${esc(it.label2)}${it.reason ? `: ${esc(it.reason)}` : ""}</li>`).join("")}</ul>
       </li>`).join("")}</ol>`
       : `<div class="ag-empty ag-empty--log"><p class="ag-empty__title">Nothing has run yet</p>
           <p>Every approval, rejection or assignment you confirm here is listed, with who confirmed it and anything skipped.</p></div>`;

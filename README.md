@@ -94,6 +94,7 @@ index.html                    page structure: profile (start) and inbox views, R
 styles.css                    styles, built from DS tokens (plus the "Figma layer" of unbound values)
 icons.js                      DS Material icons exported from Figma
 data.js                       profile cards and Workflow requests, and the Figma DCR: 8 field changes, confidence levels, reasoning copy
+messages.js                   the agent's message patterns: how it explains signals and plan outcomes (PLAN.md D47)
 queue.js                      the one demo queue for the Inbox agent concept: 26 DCRs and 6 other tasks, plus demo evidence; every count derives from it
 agent-script.js               the agent's scripted brain: the phrases it recognises and its designed answers
 agent.js                      the agent panel: docked panel, rail, bottom sheet, cards, runs with Stop, Activity

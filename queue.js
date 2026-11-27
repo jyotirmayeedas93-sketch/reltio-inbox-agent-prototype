@@ -15,14 +15,19 @@
   const D = window.DEMO;
   const ME = D.user.reviewer;
 
-  const F = (id, label, change, original, proposed, confidence, reasoning) =>
-    ({ id, label, change, original, proposed, confidence, reasoning, draftCopy: true });
+  // Every reason comes from a message pattern in messages.js (D47): the pattern sets the signal and
+  // writes the sentence, so a change to any attribute reads the same way.
+  const W = window.MSG.why;
+  const F = (id, label, change, original, proposed, why) => {
+    const f = { id, label, change, original, proposed, confidence: why.confidence, rule: why.rule, draftCopy: true };
+    f.reasoning = why.make(f);
+    return f;
+  };
 
-  const COUNTRY_OK = "Format-only change: the same country as a three-letter code.";
-  const country = (reason = COUNTRY_OK, confidence = "high") => [F("country", "Country", "edited", "US", "USA", confidence, reason)];
-  const street = (from, to, reason = "Same address with the street type written in full.") => F("address", "Address Line 1", "edited", from, to, "high", reason);
-  const zip4 = (from, to) => F("postal", "Postal Code", "edited", from, to, "high", "Same postal code with its four-digit extension.");
-  const SPANISH = "Same address with the street type written in full, as on the other source for this profile.";
+  const country = (why = W.format("the country is now a three-letter code")) => [F("country", "Country", "edited", "US", "USA", why)];
+  const street = (from, to, why = W.format("the street type is now written in full")) => F("address", "Address Line 1", "edited", from, to, why);
+  const zip4 = (from, to) => F("postal", "Postal Code", "edited", from, to, W.format("the four-digit extension is added"));
+  const SPANISH = W.match(["D&B"]);
 
   // [id, entity, entityId, priority, status, createdBy, createdOn, due, isNew, group, fields, script?]
   const dcrs = [
@@ -37,7 +42,7 @@
     ["Gx2LqN36", "Pinecrest Senior Living", "5PcSl8R", "Medium", "Open", "James Carter", "2026-11-12T14:48", "2026-11-19", true, "country-code", country()],
     ["Rd9MwF63", "Ironwood Fabrication Inc", "3IwFb6D", "Low", "In Review", "David Kowalski", "2026-11-12T14:05", "2026-11-20", true, "country-code", country()],
     ["Yc4KbV19", "Lakeshore Credit Union", "8LsCu1V", "High", "In Review", "Sarah Mitchell", "2026-11-12T13:20", "2026-11-17", true, "country-code",
-      country("Conflicts with another source: the address source on this profile has the country as CA (Canada).", "review")],
+      country(W.conflict("the address service", "CA (Canada)"))],
 
     // Address changes: 5, all new, all routine ("Summarise these 5 address changes").
     ["Hs6NdQ42", "Riverside Medical Partners", "6RmPt4H", "Medium", "In Review", "Emily Nguyen", "2026-11-12T12:40", "2026-11-18", true, "address", [street("45 Oak St.", "45 Oak Street")]],
@@ -45,9 +50,9 @@
     ["Jp3XaG27", "Copperline Telecom", "4ClTc2J", "Medium", "In Review", "Sarah Mitchell", "2026-11-12T11:16", "2026-11-18", true, "address",
       [street("1200 Market St Ste 400", "1200 Market Street, Suite 400"), zip4("94102", "94102-4801")]],
     ["Bz7FuW50", "Greenfield Organic Farms", "7GoFm5B", "Low", "In Review", "David Kowalski", "2026-11-12T10:34", "2026-11-20", true, "address",
-      [street("Rte 9", "Route 9", "Matches the value from 2 other sources on this profile.")]],
+      [street("Rte 9", "Route 9", W.match(["D&B", "Salesforce"]))]],
     ["Ue2CyH91", "Meridian Hotel Group", "2MhGr8U", "High", "In Review", "Emily Nguyen", "2026-11-12T09:50", "2026-11-17", true, "address",
-      [street("88 W Lake Ave", "88 West Lake Avenue", "Matches the value from 2 other sources on this profile.")]],
+      [street("88 W Lake Ave", "88 West Lake Avenue", W.match(["D&B", "Salesforce"]))]],
 
     // Spanish address tasks: 4, routine, not new (for "Assign the Spanish address tasks to Maria").
     ["Ea5GmR13", "Grupo Alameda SL", "3GaEs7A", "Medium", "Open", "Emily Nguyen", "2026-11-10T15:22", "2026-11-20", false, "spanish-address", [street("C/ Mayor 12", "Calle Mayor, 12", SPANISH)]],
@@ -57,27 +62,27 @@
 
     // Other routine: 7. One due today; two new; one already resolved by Arjun Rao; one fails mid-run.
     ["Vt6RbM45", "Westbrook Capital Partners", "5WcCp3V", "High", "In Review", "Sarah Mitchell", "2026-11-10T10:12", "2026-11-13", false, null,
-      [F("phone", "Phone", "edited", "3125550182", "+1 312 555 0182", "high", "Format-only change: the same number in international format.")]],
+      [F("phone", "Phone", "edited", "3125550182", "+1 312 555 0182", W.format("the number is now in international format"))]],
     ["Mk1DhX78", "Halcyon Biotech Inc", "8HbIn1M", "Medium", "Open", "David Kowalski", "2026-11-12T17:05", "2026-11-19", true, null,
-      [F("website", "Website", "edited", "halcyonbio.com", "https://www.halcyonbio.com", "high", "Same domain written as a full web address.")]],
+      [F("website", "Website", "edited", "halcyonbio.com", "https://www.halcyonbio.com", W.format("the domain is now a full web address"))]],
     ["Ag3PvC24", "Orchard Lane Bakery", "2OlBk9A", "Low", "Open", "James Carter", "2026-11-12T17:31", "2026-11-20", true, null,
-      [F("email", "Email", "edited", "Orders@OrchardLane.com", "orders@orchardlane.com", "high", "Format-only change: the same address in lower case.")]],
+      [F("email", "Email", "edited", "Orders@OrchardLane.com", "orders@orchardlane.com", W.format("the email address is now in lower case"))]],
     ["Iw7YnS59", "Tidewater Marine Services", "6TmSv2I", "Medium", "In Review", "Sarah Mitchell", "2026-11-09T16:20", "2026-11-18", false, null,
-      [F("email", "Email", "edited", "Info@TidewaterMarine.com", "info@tidewatermarine.com", "high", "Format-only change: the same address in lower case.")], { resolvedBy: "arjun.rao" }],
+      [F("email", "Email", "edited", "Info@TidewaterMarine.com", "info@tidewatermarine.com", W.format("the email address is now in lower case"))], { resolvedBy: "arjun.rao" }],
     ["Sq5UjB82", "Brightpath Learning Centers", "4BlCn7S", "Low", "Open", "Emily Nguyen", "2026-11-09T14:02", "2026-11-23", false, null,
-      [F("phone", "Phone", "edited", "(617) 555-0134", "+1 617 555 0134", "high", "Format-only change: the same number in international format.")]],
+      [F("phone", "Phone", "edited", "(617) 555-0134", "+1 617 555 0134", W.format("the number is now in international format"))]],
     ["Xe2NgZ16", "Kingsley & Rowe LLP", "3KrLp5X", "Medium", "In Review", "James Carter", "2026-11-09T11:37", "2026-11-19", false, null,
-      [F("website", "Website", "edited", "kingsleyrowe.com", "https://kingsleyrowe.com", "high", "Matches the value from 2 other sources on this profile.")]],
+      [F("website", "Website", "edited", "kingsleyrowe.com", "https://kingsleyrowe.com", W.match(["D&B", "Salesforce"]))]],
     ["Fo8LcY47", "Sterling Freight Lines", "7SfLn3F", "Medium", "Open", "David Kowalski", "2026-11-09T09:15", "2026-11-20", false, null, [zip4("60607", "60607-2214")], { failsMidRun: true }],
 
     // Other flagged: 2. Crestview is a company name change (always Needs review, D42) with a routine
     // website change in the same DCR, so it can't join a plan (D34) and shows Resubmit in 5C (D40).
     ["Cm6HrT29", "Crestview Holdings Inc", "4CvHd2C", "Medium", "In Review", "Emily Nguyen", "2026-11-11T16:10", "2026-11-19", false, null, [
-      F("name", "Name", "edited", "Crestview Holdings Inc", "Crestview Meridian Holdings Inc", "review", "Name changes always need review. The website in this request changes with it."),
-      F("website", "Website", "edited", "crestviewholdings.com", "crestviewmeridian.com", "high", "Matches the value from D&B, which ranks above the sending system for this customer."),
+      F("name", "Name", "edited", "Crestview Holdings Inc", "Crestview Meridian Holdings Inc", W.highImpact("The website in this request changes with it.")),
+      F("website", "Website", "edited", "crestviewholdings.com", "crestviewmeridian.com", W.match(["D&B"], "Salesforce")),
     ]],
     ["Zr4QxA71", "Aurora Wellness Collective", "5AwCl8Z", "Medium", "Open", "Sarah Mitchell", "2026-11-11T15:44", "2026-11-19", false, null,
-      [F("industry", "Industry", "added", null, "Health and wellness", "notvalidated", "No other source holds Industry for this profile.")]],
+      [F("industry", "Industry", "added", null, "Health and wellness", W.newValue())]],
   ].map(([id, entity, entityId, priority, status, createdBy, createdOn, due, isNew, group, fields, script]) => ({
     id, type: "dcr", entity, entityId, entityType: "Organisation", priority, status, createdBy, createdOn, due,
     assignee: ME, isNew, group, step: "DCR Review", fields,

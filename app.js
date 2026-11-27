@@ -1933,20 +1933,21 @@
       const t = taskById(id), d = t && state.dcrs[id];
       if (!d) return { outcome: "failed", reason: "Not a data change request" };
       const name = (u) => QUEUE.names[u] || u;
-      if (d.resolved) return { outcome: "skipped", reason: d.resolved.by ? `Already resolved by ${name(d.resolved.by)}` : "Already decided" };
+      const O = window.MSG.outcome; // wording from the message patterns (D47)
+      if (d.resolved) return { outcome: "skipped", code: "decided", reason: d.resolved.by ? O.decidedBy(name(d.resolved.by)) : O.decided() };
       if (t.script.resolvedBy) {
         d.resolved = { kind: "approved", applied: d.fields.length, rejected: 0, at: now(), by: t.script.resolvedBy };
         renderInbox();
-        return { outcome: "skipped", reason: `Already resolved by ${name(t.script.resolvedBy)}` };
+        return { outcome: "skipped", code: "decided", reason: O.decidedBy(name(t.script.resolvedBy)) };
       }
       if (t.script.changesMidRun && !d.changed) {
         d.changed = true; // the requester edited it after the plan was made: no longer format-only
-        Object.assign(d.fields[0], { proposed: "U.S.A.", value: "U.S.A.", confidence: "review", draftCopy: true,
-          reasoning: "The requester changed this after your plan. U.S.A. isn't a standard country code." });
+        const w = window.MSG.why.editedAfterPlan("U.S.A. isn't a standard country code, so it needs your review.");
+        Object.assign(d.fields[0], { proposed: "U.S.A.", value: "U.S.A.", confidence: w.confidence, rule: w.rule, draftCopy: true, reasoning: w.make(d.fields[0]) });
         renderInbox();
-        return { outcome: "skipped", reason: "Changed since your plan" };
+        return { outcome: "skipped", code: "edited", reason: O.edited() };
       }
-      if (t.script.failsMidRun && !d.failedOnce) { d.failedOnce = true; return { outcome: "failed", reason: "Couldn't be applied. Try again" }; }
+      if (t.script.failsMidRun && !d.failedOnce) { d.failedOnce = true; return { outcome: "failed", code: "failed", reason: O.failed() }; }
       const keep = state.current;
       state.current = id;
       if (kind === "rejected") state.comments.push({ id: ++state.seq, fieldId: null, kind: "request", text: comment, at: now() });
