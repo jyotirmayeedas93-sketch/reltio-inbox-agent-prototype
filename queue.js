@@ -6,7 +6,7 @@
  *   14 new since yesterday · 2 due today
  *   7 change only a country code (US to USA): 6 high confidence, 1 needs review
  *
- * The Groton-Mystic DCR is the one from the Figma file (window.DEMO in data.js).
+ * The Groton-Mystic DCR is the one from the Figma file (window.DEMO in data.js); its reasons use the message patterns.
  * Everything else here was written for this prototype, so reasoning copy is draftCopy: true.
  * Signals follow the confidence logic in the handover: format-only or matching another
  * source = high; high-impact or conflicting = review; nothing to compare = notvalidated.
@@ -18,6 +18,19 @@
   // Every reason comes from a message pattern in messages.js (D47): the pattern sets the signal and
   // writes the sentence, so a change to any attribute reads the same way.
   const W = window.MSG.why;
+  // Groton-Mystic is the DCR from the Figma file. Its values stay as designed; its reasons now come
+  // from the message patterns too (decided 28 Nov: the agentic prototype follows the patterns, not Figma).
+  const GROTON = {
+    companyType: W.highImpact(),
+    phone: W.related("the 860 area code matches the Groton, CT address"),
+    taxId: W.deletion(),
+    address: W.reference("the address service", "a standard postal address in Groton, CT"),
+    city: W.related("the street address and the phone's 860 area code are both in Groton"),
+    country: W.format("the country is now written in full"),
+    website: W.related("the new domain matches the company name, Groton-Mystic Falcons"),
+    employees: W.range("a rise from 240 to 310 in a year is typical for an organisation of this size"),
+  };
+  D.fields.forEach((f) => { const w = GROTON[f.id]; if (w) Object.assign(f, { confidence: w.confidence, rule: w.rule, reasoning: w.make(f), draftCopy: true }); });
   const F = (id, label, change, original, proposed, why) => {
     const f = { id, label, change, original, proposed, confidence: why.confidence, rule: why.rule, draftCopy: true };
     f.reasoning = why.make(f);

@@ -29,7 +29,7 @@
     // S2 · High confidence · other sources on the profile already hold the new value. A source only
     // counts if it ranks at or above the system that sent the change (D42).
     match: (sources, sender) => ({ rule: "S2", confidence: "high",
-      make: (f) => `${list(sources)} on this profile already ${sources.length > 1 ? "have" : "has"} this ${spoken(f)}${sender ? `, and ${sources.length > 1 ? "they rank" : "it ranks"} above ${sender}, which sent the change` : ""}.` }),
+      make: (f) => `${cap(list(sources))} on this profile already ${sources.length > 1 ? "have" : "has"} this ${spoken(f)}${sender ? `, and ${sources.length > 1 ? "they rank" : "it ranks"} above ${sender}, which sent the change` : ""}.` }),
     // S3 · Needs review · another source disagrees
     conflict: (source, theirs) => ({ rule: "S3", confidence: "review",
       make: (f) => `${cap(source)} on this profile says ${the(f)} is ${theirs}, not ${val(f.proposed)}. Check which is right before approving.` }),
@@ -42,6 +42,18 @@
     // S6 · Not enough signal · a removal
     deletion: () => ({ rule: "S6", confidence: "notvalidated",
       make: (f) => `This removes ${the(f)}, and I can't check a removal. Make sure the requester says why.` }),
+    // S8 · High confidence · agrees with other details on the same record (from the Figma reasons, 28 Nov)
+    related: (detail) => ({ rule: "S8", confidence: "high",
+      make: () => `This agrees with other details on this profile: ${detail}.` }),
+    // S9 · High confidence · an outside reference lists the new value (checked from outside, not held on the profile)
+    reference: (ref, what) => ({ rule: "S9", confidence: "high",
+      make: (f) => `${cap(ref)} lists ${val(f.proposed)} as ${what}.` }),
+    // S10 · Needs review · an outside reference disagrees
+    referenceConflict: (ref, theirs) => ({ rule: "S10", confidence: "review",
+      make: (f) => `${cap(ref)} lists ${the(f)} as ${theirs}, not ${val(f.proposed)}. Check which is right before approving.` }),
+    // S11 · High confidence · within the usual range for this kind of record
+    range: (detail) => ({ rule: "S11", confidence: "high",
+      make: (f) => `${cap(the(f))} is within the usual range: ${detail}.` }),
     // S7 · Needs review · edited after the plan was prepared, and the new value has a problem
     editedAfterPlan: (problem) => ({ rule: "S7", confidence: "review",
       make: () => `The requester edited this after I prepared your plan. ${problem}` }),
