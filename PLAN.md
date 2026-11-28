@@ -520,6 +520,28 @@ checks still pass.
 3. "Where is it?" status card from task history.
 4. Wrap-up card: approved, rejected, assigned, skipped, waiting on requesters; link to Activity.
 
+**Done, 28 Nov.** As built:
+
+- Assign: "Assign the Spanish address ones to Maria" shows a light preview (the tasks, their
+  signals, "Maria gets a notification. You can change it back afterwards."), then Assign. After,
+  **Change back** returns them. Tasks move between your Inbox and Team; Reset demo clears it. No
+  name → "Who should get these?" with the team as buttons; no tasks → "Which tasks?" with the
+  groups. Work balancing is out of scope (it exists elsewhere, AgentFlow's Work Assigner).
+- Message the requester: "Ask the requester about Aurora" drafts a message from the request's
+  signal pattern (S5 asks for a source, S6 asks why, S3 and S10 ask which value is right, a sent
+  back request gets a reminder). Editable, labelled AI draft, sent only by the reviewer; sending
+  adds it to the task and Activity.
+- "Where is the Crestview request?" reads the task's history in the demo: decided and how,
+  sent back and waiting, assigned, edited after the plan, and any message sent.
+- "Wrap up" (also a chip): what was approved, rejected, sent back, assigned and messaged, what's
+  waiting on requesters, and what's still yours and flagged, with Activity one click away.
+- Not built: correcting a card in place when the reviewer says it's wrong. It needs a real
+  model to know what was wrong; noted for the case study as a limit of a scripted prototype.
+
+Checked in headless Chrome: assign, Change back (32 rows → 28 → 32), both clarify paths, four
+drafted messages, send, where is it for three states, wrap-up, Activity entries, no console
+errors. Earlier checks still pass.
+
 ### P6 · Checks
 
 The same bar as the Review DCR prototype: scripted run-through, keyboard only, phone view,

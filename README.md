@@ -4,7 +4,7 @@ A scripted, working prototype of the **Inbox agent**: a chat panel inside the Re
 
 > **This is a concept.** It isn't a Reltio product, and it isn't part of Reltio AgentFlow. All names and numbers are demo data. The agent is scripted: it recognises a set of buttons and phrases, each with a designed response. It covers DCRs only.
 
-**Status:** in progress. The build plan is in [PLAN.md](PLAN.md); section 11 lists what the 26 Nov user research changed. Built so far: the brief, where to start, plain-words filters, summaries with an evidence card, approving or rejecting similar changes together, opening one change, sending one change back, Stop, and the agent saying no. Assigning and the wrap-up come next.
+**Status:** in progress. The build plan is in [PLAN.md](PLAN.md); section 11 lists what the 26 Nov user research changed. Built so far: the brief, where to start, plain-words filters, summaries with an evidence card, approving or rejecting similar changes together, opening one change, sending one change back, Stop, and the agent saying no. Assigning, messaging a requester, "where is it?" and the wrap-up are built too.
 
 **Try the agent (about 5 minutes):**
 1. Open the Inbox. The **Inbox agent** is docked on the right with its brief: 14 new, 2 due today, 7 that only change a country code. The line under its tabs says what it does: it prepares, you approve every change, and it doesn't learn from your changes by itself. (Under 900px wide, open it from the **Inbox agent** button in the header; it comes up as a bottom sheet.)
@@ -14,7 +14,8 @@ A scripted, working prototype of the **Inbox agent**: a chat panel inside the Re
 5. **What's risky in Groton-Mystic?** A line per change, flagged ones first, a failed check on top. **Evidence** opens the card: values copied from the request, the signal and its reason, other sources with their rank, where it came from, the requester, checks, and an outside check shown as a concept.
 6. **Reject the Tax ID deletion, ask for proof.** The agent won't send it yet: Company Type still needs review, and sending one change back applies the rest. Then try **Reject the Crestview name change**: a drafted comment you can edit, and what happens to the website change, before anything is sent.
 7. **Open the Company Type change** lands on that field in the review panel; the agent shrinks to a rail with **Back to the agent**.
-8. Type **show me high-priority DCRs due this week**, **the US ones**, or **approve everything**, and **stop** while a plan runs. Anything the demo doesn't know gets "I can't do that in this demo yet". Each answer's **AI** label shows how it was made. **Reset demo** starts over.
+8. **Assign the Spanish address ones to Maria.** A light preview, then Assign; **Change back** undoes it. **Ask the requester about Aurora** drafts a message you edit and send. **Where is the Crestview request?** tells you where it stands. **Wrap up** sums up your session.
+9. Type **show me high-priority DCRs due this week**, **the US ones**, or **approve everything**, and **stop** while a plan runs. Anything the demo doesn't know gets "I can't do that in this demo yet". Each answer's **AI** label shows how it was made. **Reset demo** starts over.
 
 **Live demo:** not published yet.
 

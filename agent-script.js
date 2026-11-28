@@ -10,7 +10,8 @@
  * Built so far: brief (stage 2); where to start, plain-words filters and "which do you mean?"
  * (stage 3); summaries with the evidence card (stage 4); plan a look-alike group and approve or
  * reject it (5A); open a field (5B); send one change back (5C); stop; the agent says no to
- * "approve everything". P5 adds assign and wrap-up.
+ * "approve everything"; assign with Change back, a message to the requester, "where is it?" and
+ * the wrap-up (stage 6 and 7).
  */
 (function () {
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -248,6 +249,118 @@
 
   const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
 
+  // ---------- Stage 6: assign ----------
+  const teammates = (ctx) => ctx.queue.team.filter((u) => u !== ctx.queue.reviewer);
+  const personIn = (ctx, text) => teammates(ctx).find((u) => new RegExp(`\\b${u.split(".")[0]}\\b`).test(text)) || null;
+  // Which tasks a request means: a company, a group, due today, or the rows ticked in the Inbox
+  function tasksMeant(ctx, text) {
+    const { h } = ctx;
+    const named = tasksNamed(ctx, text).map((t) => t.id); if (named.length) return named;
+    const g = groupIn(text); if (g) return h.openDcrs().filter((t) => t.group === g).map((t) => t.id);
+    if (/\bdue today\b/.test(text)) return dueBy(ctx).map((t) => t.id);
+    if (/\b(flagged|risky|need (my )?(review|judgment))\b/.test(text)) return flaggedIds(ctx);
+    const sel = ctx.app.selection().filter((id) => h.isOpen(id));
+    if (sel.length) return sel;
+    const f = ctx.app.state().inboxFilter.group;
+    if (/\b(these|them|those)\b/.test(text) && f && f !== "all") return h.openDcrs().filter((t) => t.group === f).map((t) => t.id);
+    return [];
+  }
+  function assign(ctx, text, user, ids) {
+    const { h, queue } = ctx;
+    ids = ids || tasksMeant(ctx, text); user = user || personIn(ctx, text);
+    if (!ids.length) {
+      ctx.say({ kind: "clarify", title: user ? `Which tasks should go to ${h.person(user)}?` : "Which tasks should I assign?", body: "Name a company or a group, or tick rows in the Inbox first.",
+        how: "Nothing matched, so I asked instead of guessing.",
+        buttons: Object.keys(queue.groups).map((g) => ({ label: queue.groups[g], intent: "assign-pick", arg: `${user || ""}|${h.openDcrs().filter((t) => t.group === g).map((t) => t.id).join(",")}` })) });
+      return;
+    }
+    if (!user) {
+      ctx.say({ kind: "clarify", title: `Who should get ${ids.length === 1 ? "it" : `these ${ids.length}`}?`, body: "Pick someone on your team.",
+        how: "You didn't name anyone, so I asked.",
+        buttons: teammates(ctx).slice(0, 6).map((u) => ({ label: h.person(u), intent: "assign-pick", arg: `${u}|${ids.join(",")}` })) });
+      return;
+    }
+    ctx.say({ kind: "assign", title: `Assign ${plural(ids.length, "task")} to ${h.person(user)}?`, ids, user, state: "open",
+      how: "Assigning can be changed back, so I only show a light preview. Balancing work across the team isn't part of this concept." });
+  }
+
+  // ---------- Stage 6: a message to the requester ----------
+  const firstName = (ctx, id) => { const n = ctx.h.person(ctx.h.requester(id).replace(/@.*/, "")).split(" ")[0]; return n.length > 1 ? n : ""; };
+  function draftMessage(ctx, id) {
+    const { h } = ctx, t = h.task(id), d = ctx.app.state().dcrs[id], hi = firstName(ctx, id) ? `Hi ${firstName(ctx, id)}, ` : "Hi, ";
+    if (d.resolved && d.resolved.kind === "resubmitted") {
+      const back = d.fields.filter((f) => f.status === "rejected").map((f) => MSG.the(f)).join(" and ");
+      return `${hi}a quick reminder about ${t.entity}: I sent ${back} back to you with a comment. Could you update it and resubmit when you can?`;
+    }
+    const f = h.riskiest(id);
+    if (f.rule === "S5") return `${hi}could you share where the new ${MSG.spoken(f)} for ${t.entity} comes from? No other source on the profile has it, so a link or a document would help me approve it.`;
+    if (f.rule === "S6") return `${hi}could you tell me why ${MSG.the(f)} for ${t.entity} should be removed? A short note or a document would help me decide.`;
+    if (f.rule === "S3" || f.rule === "S10") return `${hi}about your request for ${t.entity}: ${f.reasoning.charAt(0).toLowerCase() + f.reasoning.slice(1).replace(/ Check which is right before approving\.$/, "")} Could you confirm which value is right?`;
+    return `${hi}I have a question about your request for ${t.entity}. Could you confirm the change to ${MSG.the(f)} and share a source if you have one?`;
+  }
+  function message(ctx, text, id) {
+    const { h } = ctx;
+    if (!id) {
+      const all = ctx.app.tasks().filter((t) => t.type === "dcr");
+      const named = all.filter((t) => { const w = firstWord(t); return w.length >= 4 && new RegExp(`\\b${w}\\b`).test(text); });
+      id = named.length ? named[0].id : (tasksMeant(ctx, text)[0] || null);
+    }
+    if (!id) {
+      ctx.say({ kind: "clarify", title: "Which request is it about?", body: "Name the company, for example \u201cask the requester about Aurora\u201d.", how: "Nothing matched, so I asked instead of guessing.",
+        buttons: flaggedIds(ctx).slice(0, 4).map((x) => ({ label: h.task(x).entity, intent: "message-task", arg: x })) });
+      return;
+    }
+    ctx.say({ kind: "message", title: `Message to ${h.person(h.requester(id).replace(/@.*/, ""))}`, taskId: id, to: h.person(h.requester(id).replace(/@.*/, "")), text: draftMessage(ctx, id), state: "open",
+      how: "The message is an AI draft based on the request and its signal. Nothing is sent until you send it. In this demo, sending adds it to the task and to Activity." });
+  }
+
+  // ---------- Stage 6: where is it? ----------
+  function whereIs(ctx, text) {
+    const { h } = ctx, st = ctx.app.state();
+    const all = ctx.app.tasks().filter((t) => t.type === "dcr");
+    const t = all.find((x) => { const w = firstWord(x); return w.length >= 4 && new RegExp(`\\b${w}\\b`).test(text); });
+    if (!t) { ctx.say({ kind: "clarify", title: "Which request do you mean?", body: "Name the company, for example \u201cwhere is the Crestview request?\u201d", how: "Nothing matched, so I asked instead of guessing." }); return; }
+    const d = st.dcrs[t.id], r = d.resolved, lines = [];
+    const by = (u) => ctx.queue.names[u] || h.person(u);
+    if (r && r.by) lines.push(`${by(r.by)} already decided it.`);
+    else if (r && r.kind === "resubmitted") lines.push(`You sent it back to ${h.person(h.requester(t.id).replace(/@.*/, ""))}: ${plural(r.rejected, "change")} went back, ${r.applied} ${r.applied === 1 ? "was" : "were"} applied. It's waiting for them to resubmit.`);
+    else if (r && r.kind === "rejected") lines.push(`You rejected it. It went back to ${h.person(h.requester(t.id).replace(/@.*/, ""))} with your comment.`);
+    else if (r) lines.push(`You approved it${r.via ? " with the Inbox agent" : ""}${r.plan ? `, in the plan \u201c${r.plan}\u201d` : ""}.`);
+    else {
+      const who = ctx.app.assigneeOf(t.id);
+      if (who !== ctx.queue.reviewer) lines.push(`It's assigned to ${h.person(who)}, under Team in your Inbox.`);
+      else lines.push(`It's open in your Inbox, due ${new Date(`${t.due}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`);
+      if (d.changed) lines.push("The requester edited it after your plan, so it needs your review.");
+      else lines.push(h.riskiest(t.id).reasoning);
+    }
+    ctx.app.messagesOf(t.id).forEach((m) => lines.push(`You messaged ${m.to}: \u201c${m.text.length > 80 ? `${m.text.slice(0, 80)}\u2026` : m.text}\u201d`));
+    ctx.say({ kind: "list", title: `Where ${t.entity} is`, body: lines.join(" "),
+      how: "This comes from the task's own history in this demo: decisions, assignments and messages.",
+      sections: r ? [] : [{ title: "The request", rows: [{ id: t.id, flag: h.signalOf(t.id) !== "high", chip: h.signalOf(t.id), line: h.changeLine(t.id, h.riskiest(t.id)) }] }] });
+  }
+
+  // ---------- Stage 7: wrap up ----------
+  function wrapUp(ctx) {
+    const { h } = ctx, st = ctx.app.state(), me = ctx.queue.reviewer;
+    const dcrs = ctx.app.tasks().filter((t) => t.type === "dcr");
+    const mine = (k) => dcrs.filter((t) => { const r = st.dcrs[t.id].resolved; return r && !r.by && r.kind === k; });
+    const approved = mine("approved"), rejected = mine("rejected"), back = mine("resubmitted");
+    const assigned = Object.keys(st.assigned).filter((id) => st.assigned[id] !== me);
+    const messaged = Object.keys(st.messages);
+    const left = h.openDcrs(), flagged = left.filter((t) => h.signalOf(t.id) !== "high");
+    const done = [[approved.length, "approved"], [rejected.length, "rejected"], [back.length, "sent back"], [assigned.length, "assigned to others"], [messaged.length, "messaged"]]
+      .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(" · ");
+    const waiting = [...rejected, ...back].map((t) => ({ id: t.id, line: `Waiting for ${h.person(h.requester(t.id).replace(/@.*/, ""))} to resubmit` }))
+      .concat(messaged.filter((id) => h.isOpen(id)).map((id) => ({ id, line: "You asked the requester a question" })));
+    ctx.say({ kind: "list", title: "Your session so far", body: `${done || "Nothing decided yet."}. ${left.length ? `${plural(left.length, "task")} still yours, ${flagged.length} of them flagged.` : "Your Inbox is clear."}`,
+      how: "Counted from what happened in this demo session, with you or through me. Everything is also in Activity.",
+      sections: [
+        ...(waiting.length ? [{ title: `Waiting on requesters · ${waiting.length}`, rows: waiting }] : []),
+        ...(flagged.length ? [{ title: `Still yours, flagged · ${flagged.length}`, rows: flagged.map((t) => ({ id: t.id, flag: true, chip: h.signalOf(t.id), line: h.changeLine(t.id, h.riskiest(t.id)) })) }] : []),
+      ],
+      buttons: [{ label: "See it all in Activity", intent: "activity" }, ...(left.length - flagged.length > 1 ? [{ label: "Plan the routine ones", intent: "approve-all" }] : [])] });
+  }
+
   const intents = [
     {
       id: "stop", level: "prepare",
@@ -329,6 +442,28 @@
     },
     { id: "filter-group", level: "prepare", phrases: [], run: (ctx, g) => filterGroup(ctx, g) },
     {
+      id: "assign", level: "propose",
+      phrases: [/\b(assign|reassign|give|hand|pass)\b.*\bto\b/, /^assign\b/],
+      run: (ctx, arg, text) => assign(ctx, text || ""),
+    },
+    { id: "assign-pick", level: "propose", phrases: [], run: (ctx, arg) => { const [u, ids] = arg.split("|"); assign(ctx, "", u || null, ids ? ids.split(",") : []); } },
+    {
+      id: "message", level: "propose",
+      phrases: [/\b(ask|message|email|write to|chase|nudge|remind)\b.*\b(requester|about|them)\b/, /\bfollow up with\b/],
+      run: (ctx, arg, text) => message(ctx, text || ""),
+    },
+    { id: "message-task", level: "propose", phrases: [], run: (ctx, id) => message(ctx, "", id) },
+    {
+      id: "where-is", level: "prepare",
+      phrases: [/\bwhere is\b/, /\bwhat happened (to|with)\b/, /\bstatus of\b/],
+      run: (ctx, arg, text) => whereIs(ctx, text || ""),
+    },
+    {
+      id: "wrap-up", level: "prepare", chip: "Wrap up",
+      phrases: [/\bwrap(ping)?( it)? up\b/, /\bim done\b/, /\bwhat did i do\b/, /\bend of (the )?(day|session)\b/, /\bmy (day|session)\b/],
+      run: (ctx) => wrapUp(ctx),
+    },
+    {
       id: "show-plan", level: "plan", phrases: [],
       run(ctx, planId) {
         const p = ctx.plans()[planId]; if (!p) return;
@@ -378,7 +513,7 @@
 
   const normalise = (s) => s.toLowerCase().replace(/[“”"'’.!?]/g, "").replace(/\s+/g, " ").trim();
   // Specific requests are matched before broad ones ("summarise the country code changes" is a summary, not a plan)
-  const ORDER = ["stop", "approve-all", "send-back", "open-field", "explain", "summarise", "clarify", "triage", "need-judgment", "filter"];
+  const ORDER = ["stop", "wrap-up", "where-is", "assign", "message", "approve-all", "send-back", "open-field", "explain", "summarise", "clarify", "triage", "need-judgment", "filter"];
   const ordered = [...intents].sort((a, b) => (ORDER.includes(a.id) ? ORDER.indexOf(a.id) : 99) - (ORDER.includes(b.id) ? ORDER.indexOf(b.id) : 99));
   const match = (text) => { const t = normalise(text); return ordered.find((i) => i.phrases.some((p) => p.test(t))) || null; };
 

@@ -19,7 +19,7 @@
   const small = window.matchMedia("(max-width: 900px)");
   const STEP_MS = 700; // one item per step, so the reviewer can follow and stop a run
 
-  const KIND = { status: "Answer", fallback: "Answer", list: "Answer", brief: "Brief", plan: "Plan", confirm: "Confirm", run: "Run", summary: "Summary", reject: "Send back", clarify: "Question" };
+  const KIND = { status: "Answer", fallback: "Answer", list: "Answer", brief: "Brief", plan: "Plan", confirm: "Confirm", run: "Run", summary: "Summary", reject: "Send back", clarify: "Question", assign: "Assign", message: "Message", wrap: "Wrap up" };
   const RUN_STATE = { working: "Working", "needs-you": "Needs you", done: "Done", failed: "Failed", stopped: "Stopped" };
   const OUTCOME = { pending: "Waiting", working: "Working", applied: "Applied", skipped: "Skipped", failed: "Failed", "not-started": "Not started" };
   const SIGNAL = { high: "High confidence", review: "Needs review", notvalidated: "Not enough signal" };
@@ -68,7 +68,9 @@
   const rankOf = (name) => QUEUE.ranking.order.indexOf(name) + 1;
   const fieldOf = (id, fid) => fieldsOf(id).find((f) => f.id === fid);
   const requester = (id) => { const t = task(id); return (t.meta && t.meta.createdBy) || t.createdBy; };
-  const helpers = { task, fieldsOf, fieldOf, riskiest, signalOf, openDcrs, isOpen, changeLine, fieldLine, why, failedChecks, SIGNAL, CAP, plural };
+  // A username as a person's name: "anita.raghavan" → "Anita Raghavan"
+  const person = (u) => QUEUE.names[u] || String(u).split(/[.\s]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  const helpers = { person, requester: (id) => requester(id), task, fieldsOf, fieldOf, riskiest, signalOf, openDcrs, isOpen, changeLine, fieldLine, why, failedChecks, SIGNAL, CAP, plural };
 
   // ---------- Static frame ----------
   root.innerHTML = `
@@ -188,6 +190,8 @@
     if (c.kind === "plan") inner = planHTML(plan);
     if (c.kind === "summary") inner = `<ul class="ag-items">${c.items.map((it) => summaryRow(c, it)).join("")}</ul>`;
     if (c.kind === "reject") inner = rejectHTML(c);
+    if (c.kind === "assign") inner = assignHTML(c);
+    if (c.kind === "message") inner = messageHTML(c);
     if (c.kind === "confirm") inner = confirmHTML(c, plan);
     if (run) inner += runHTML(run);
     if (c.sections) inner += c.sections.map(sectionHTML).join("");
@@ -295,6 +299,68 @@
     startRun({ title: `Sending ${f.label} back`, verb: "sent back",
       how: "The request is checked again just before it's sent. You can stop at any time.",
       items: [{ id: c.taskId, label: t.entity }], step: (it) => APP.resubmit(it.id, c.fieldId, c.comment.trim()) });
+  }
+
+  // ---------- Stage 6: assign, with a light preview and Change back ----------
+  function logEntry(title, line, items) {
+    S().activity.unshift({ at: clock(), title, by: `${APP.reviewer()} with the ${NAME}`, state: "done", line, verb: "", items });
+    renderActivity();
+  }
+  function assignHTML(c) {
+    const who = person(c.user), n = c.ids.length;
+    const rows = `<ul class="ag-items">${c.ids.map((id) => `
+      <li class="ag-item ag-item--row${signalOf(id) !== "high" ? " ag-item--flag" : ""}">
+        <span class="ag-item__top"><span class="ag-item__name">${esc(task(id).entity)}</span>${openBtn(id)}</span>
+        <span class="ag-item__line">${confChip(signalOf(id))}<span>${esc(changeLine(id, riskiest(id)))}</span></span>
+      </li>`).join("")}</ul>`;
+    if (c.state === "done") return `${rows}<p class="ag-note">Assigned. ${n === 1 ? "It's" : "They're"} in ${esc(who)}'s Inbox now, and under Team in yours. ${esc(who)} gets a notification.</p>
+      <div class="ag-decide"><button type="button" class="btn btn--outline" data-as-act="back" data-as-id="${c.id}" data-k="back">Change back</button></div>`;
+    if (c.state === "back") return `${rows}<p class="ag-note">Changed back. ${n === 1 ? "It's" : "They're"} in your Inbox again.</p>`;
+    if (c.state === "cancel") return `${rows}<p class="ag-note">Nothing was assigned.</p>`;
+    return `${rows}<p class="ag-note">${esc(who)} gets a notification. You can change it back afterwards.</p>
+      <div class="ag-decide">
+        <button type="button" class="btn btn--outline" data-as-act="cancel" data-as-id="${c.id}" data-k="cancel">Cancel</button>
+        <button type="button" class="btn btn--primary" data-as-act="go" data-as-id="${c.id}" data-k="go">Assign ${n}</button>
+      </div>`;
+  }
+  function assignAct(c, act) {
+    const who = person(c.user);
+    if (act === "cancel") c.state = "cancel";
+    if (act === "go") {
+      c.done = APP.assign(c.ids, c.user); c.state = "done";
+      logEntry(`Assigned ${plural(c.done.length, "task")} to ${who}`, `${c.done.length} assigned`, c.done.map(({ id }) => ({ label: task(id).entity, label2: `Assigned to ${who}` })));
+      APP.announce(`Assigned ${plural(c.done.length, "task")} to ${who}. Change back is available.`);
+    }
+    if (act === "back") {
+      APP.unassign(c.done); c.state = "back";
+      logEntry(`Changed back ${plural(c.done.length, "task")} from ${who}`, `${c.done.length} back with you`, c.done.map(({ id }) => ({ label: task(id).entity, label2: "Back in your Inbox" })));
+      APP.announce("Changed back. The tasks are in your Inbox again.");
+    }
+    updateCard(c.id); renderRail();
+  }
+
+  // ---------- Stage 6: a message to the requester, drafted by the agent, sent by the reviewer ----------
+  function messageHTML(c) {
+    const t = task(c.taskId);
+    const head = `<p class="ag-item__line"><span><b>To</b> ${esc(c.to)} · <b>About</b> ${esc(t.entity)}</span></p>`;
+    if (c.state === "done") return `${head}<p class="ag-note">Sent to ${esc(c.to)}. It's on the task, and in Activity.</p>`;
+    if (c.state === "back") return `${head}<p class="ag-note">You left this. Nothing was sent.</p>`;
+    return `${head}
+      <div class="ag-comment"><label class="field__label" for="mc-${c.id}">Message <span class="ag-draft">AI draft. Edit before sending</span></label>
+        <textarea class="comment-dlg__input ag-comment__input" id="mc-${c.id}" data-mtext="${c.id}" data-k="msg" rows="5">${esc(c.text)}</textarea></div>
+      <div class="ag-decide">
+        <button type="button" class="btn btn--outline" data-msg-act="back" data-msg-id="${c.id}" data-k="back">Go back</button>
+        <button type="button" class="btn btn--primary" data-msg-act="go" data-msg-id="${c.id}" data-k="go" ${c.text.trim() ? "" : 'aria-disabled="true"'}>Send</button>
+      </div>`;
+  }
+  function messageAct(c, act) {
+    if (act === "go") {
+      if (!c.text.trim()) { APP.announce("Write a message first."); $(`#mc-${c.id}`).focus(); return; }
+      APP.message(c.taskId, c.to, c.text.trim()); c.state = "done";
+      logEntry(`Message to ${c.to}`, "1 sent", [{ label: task(c.taskId).entity, label2: "Sent", reason: c.text.trim().slice(0, 90) + (c.text.trim().length > 90 ? "…" : "") }]);
+      APP.announce(`Sent to ${c.to}.`);
+    } else c.state = "back";
+    updateCard(c.id);
   }
 
   // ---------- Plans (D29): ready ones ticked, flagged ones apart and never ticked ----------
@@ -527,7 +593,7 @@
 
   // ---------- Suggestions ----------
   function renderSugg() {
-    const first = ["brief", "triage", "summarise", "show-all"];
+    const first = ["brief", "triage", "summarise", "wrap-up", "show-all"];
     $("#ag-sugg").innerHTML = SCRIPT.intents.filter((i) => i.chip).sort((a, b) => first.indexOf(a.id) - first.indexOf(b.id)).map((i) =>
       `<button type="button" class="ag-chip" data-intent="${i.id}">${esc(i.chip)}</button>`).join("");
   }
@@ -544,13 +610,15 @@
   scrim.addEventListener("click", close);
   $("#ag-form").addEventListener("submit", (e) => { e.preventDefault(); const v = input.value; input.value = ""; ask(v); });
   root.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-intent], [data-how], [data-stop], [data-retry], [data-expand], [data-ev], [data-rej-act], [data-tab], [data-act], [data-open-task], [data-plan-act], [data-confirm-act], #ag-close");
-    if (!t || (t.getAttribute("aria-disabled") === "true" && !t.dataset.confirmAct && !t.dataset.rejAct)) return; // a blocked confirm explains itself
+    const t = e.target.closest("[data-intent], [data-how], [data-stop], [data-retry], [data-expand], [data-ev], [data-rej-act], [data-as-act], [data-msg-act], [data-tab], [data-act], [data-open-task], [data-plan-act], [data-confirm-act], #ag-close");
+    if (!t || (t.getAttribute("aria-disabled") === "true" && !t.dataset.confirmAct && !t.dataset.rejAct && !t.dataset.msgAct)) return; // a blocked confirm explains itself
     if (t.id === "ag-close") return close();
     if (t.dataset.tab) return setTab(t.dataset.tab, true);
     if (t.dataset.stop) return stopRun(t.dataset.stop);
     if (t.dataset.retry) return retryRun(t.dataset.retry);
     if (t.dataset.rejAct) return rejectAct(cardOf(t.dataset.rejId), t.dataset.rejAct);
+    if (t.dataset.asAct) return assignAct(cardOf(t.dataset.asId), t.dataset.asAct);
+    if (t.dataset.msgAct) return messageAct(cardOf(t.dataset.msgId), t.dataset.msgAct);
     if (t.dataset.ev) {
       const c = cardOf(t.dataset.ev); c.open = c.open || new Set();
       c.open.has(t.dataset.key) ? c.open.delete(t.dataset.key) : c.open.add(t.dataset.key);
@@ -596,6 +664,13 @@
     updateCard(p.cardId); renderRail();
   });
   root.addEventListener("input", (e) => {
+    const mt = e.target.closest("textarea[data-mtext]");
+    if (mt) {
+      const c = cardOf(mt.dataset.mtext); c.text = mt.value;
+      const go = $(`#card-${c.id} [data-msg-act="go"]`);
+      if (go) c.text.trim() ? go.removeAttribute("aria-disabled") : go.setAttribute("aria-disabled", "true");
+      return;
+    }
     const rc = e.target.closest("textarea[data-rcomment]");
     if (rc) {
       const c = cardOf(rc.dataset.rcomment); c.comment = rc.value;

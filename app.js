@@ -57,6 +57,8 @@
       dcrs: Object.fromEntries(DCR_TASKS.map((t) => [t.id, freshDcr(t)])),
       current: MAIN,          // DCR id open in the review panel / dialog
       selected: new Set(),    // task ids ticked in the Inbox
+      assigned: {},           // task id → who it was reassigned to in this session (P5, stage 6)
+      messages: {},           // task id → [{ text, to, at }] sent to the requester through the agent
       inboxFilter: { ...IF_DEFAULT },
       pending: null,          // what the open comment dialog will do: { kind: "field", id } | { kind: "request", from }
       orgOpen: true,
@@ -154,7 +156,8 @@
 
   // ---------- Inbox ----------
   const isResolved = (t) => t.type === "dcr" && !!state.dcrs[t.id].resolved;
-  const myTasks = () => TASKS.filter((t) => t.assignee === QUEUE.reviewer && !isResolved(t))
+  const assigneeOf = (t) => state.assigned[t.id] || t.assignee;
+  const myTasks = () => TASKS.filter((t) => assigneeOf(t) === QUEUE.reviewer && !isResolved(t))
     .sort((a, b) => b.createdOn.localeCompare(a.createdOn));
   const visibleTasks = () => myTasks().filter((t) => inboxMatch(t, state.inboxFilter));
   function renderInbox() {
@@ -185,7 +188,7 @@
       <tr><td colspan="7" class="tasks__empty"><p>No tasks match these filters.</p><button type="button" class="link-btn" data-action="if-clear">Clear all filters</button></td></tr>`;
     const open = TASKS.filter((t) => !isResolved(t));
     $("#inbox-count").textContent = myTasks().length;
-    $("#team-count").textContent = open.filter((t) => t.assignee !== QUEUE.reviewer).length;
+    $("#team-count").textContent = open.filter((t) => assigneeOf(t) !== QUEUE.reviewer).length;
     $("#all-count").textContent = open.length;
     $("#page-range").textContent = `${shown.length ? `1–${shown.length}` : "0"} of ${shown.length}`;
     renderInboxChips();
@@ -1978,6 +1981,19 @@
       return { outcome: "applied" };
     },
     taskOpen: () => !panel.hidden,
+    // Stage 6: reassign tasks (reversible). Returns [{ id, from }] so the agent can offer Change back.
+    assign(ids, user) {
+      const done = ids.filter((id) => taskById(id) && !isResolved(taskById(id))).map((id) => ({ id, from: assigneeOf(taskById(id)) }));
+      done.forEach(({ id }) => { state.assigned[id] = user; state.selected.delete(id); });
+      if (!panel.hidden && done.some(({ id }) => id === state.current)) closePanel({ focus: false });
+      renderInbox();
+      return done;
+    },
+    unassign(list) { list.forEach(({ id, from }) => { if (from === taskById(id).assignee) delete state.assigned[id]; else state.assigned[id] = from; }); renderInbox(); },
+    assigneeOf: (id) => assigneeOf(taskById(id)),
+    // Stage 6: a message to the requester, sent only when the reviewer sends it
+    message(id, to, text) { (state.messages[id] = state.messages[id] || []).push({ text, to, at: now() }); return { outcome: "applied" }; },
+    messagesOf: (id) => state.messages[id] || [],
     myTasks: () => myTasks(),
     visibleTasks: () => visibleTasks(),
     isResolved: (t) => isResolved(t),
