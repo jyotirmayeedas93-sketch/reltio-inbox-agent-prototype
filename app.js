@@ -1930,6 +1930,7 @@
       if (row) { scrollWithin($("#panel-changes"), row); flash(row); } // scroll the list only, never the page
     },
     closeTask: () => closePanel({ focus: false }),
+    showInbox() { if (view !== "inbox") { history.pushState(null, "", "#inbox"); showView("inbox"); } },
     // Approve or reject one DCR for the agent, after a recheck just before applying (task validators).
     // Returns { outcome: "applied" | "skipped" | "failed", reason }. The demo's script flags drive the failure modes.
     decide(id, kind, comment, plan) {

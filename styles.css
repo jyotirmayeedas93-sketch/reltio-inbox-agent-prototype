@@ -79,6 +79,7 @@ p, h2, h3, ol, ul, dl, dd { margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: var(--scale-200); top: -48px; z-index: 100; padding: var(--button-padding-y) var(--button-padding-x); border-radius: var(--button-radius); background: var(--a11y-brand); color: var(--text-on-action); font: var(--typography-body-md); }
 .skip-link:focus { top: var(--scale-200); }
+.skip-link--agent { left: auto; right: var(--scale-200); } /* P6: a keyboard shortcut past the Inbox table to the agent */
 
 .ico { display: block; flex: none; fill: currentColor; }
 [data-icon] { display: inline-flex; flex: none; }
@@ -177,7 +178,7 @@ p, h2, h3, ol, ul, dl, dd { margin: 0; }
   position: absolute; left: 520px; top: 11px; width: 400px; height: 34px; display: flex; align-items: center; gap: var(--scale-200);
   padding: var(--scale-200) var(--scale-300); border-radius: var(--radius-md); background: var(--fig-soft-surface); color: var(--icon-default);
 }
-.search__placeholder { font: var(--fig-type-14-regular); color: var(--text-placeholder); }
+.search__placeholder { font: var(--fig-type-14-regular); color: var(--app-muted-text); } /* P6: --text-placeholder failed AA contrast here */
 .app-header__right { display: flex; align-items: center; gap: var(--scale-400); padding: var(--scale-300); color: var(--icon-default); }
 
 /* ---------- Layout ---------- */

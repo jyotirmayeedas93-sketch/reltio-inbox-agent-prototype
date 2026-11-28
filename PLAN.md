@@ -547,6 +547,24 @@ errors. Earlier checks still pass.
 The same bar as the Review DCR prototype: scripted run-through, keyboard only, phone view,
 contrast scan, reduced motion, forced colours.
 
+**Done, 28 Nov.** Results and fixes:
+
+- Automated scan (axe-core, WCAG 2.1 A and AA plus best practice) on every agent card: brief,
+  plan with a group open and an item unticked, confirm, run, where to start, summary with
+  evidence, send back (both paths), assign, message, a question, wrap-up and Activity: no
+  failures. The whole page had three, all in the Inbox shell, now fixed: the search placeholder's
+  contrast, a missing h1 on the Inbox view, and the prototype chip outside a landmark.
+- Keyboard only: new **Skip to the Inbox agent** link (second Tab stop) jumps past the 32-row
+  table to the message box. Fixed: focus fell to the page when a run started or a change was sent
+  back; it now lands on the new card's title. Every path above works by keyboard, including the
+  group tick box, the comment box and Change back.
+- Screen readers: each reply, run result and assignment is announced in the live region.
+- Phone and narrow widths (320, 375, 768): no sideways scroll. Fixed: the evidence list was
+  clipped at 320px. On a phone the sheet opens on the message box and Escape returns focus to
+  the Inbox agent button.
+- Reduced motion: nothing animates. Forced colours: chips, tick boxes and flags keep their
+  borders.
+
 ### P7 · Simulated walkthroughs (later)
 
 Synthetic users, labelled **simulated walkthroughs**, never user testing. Personas and the four

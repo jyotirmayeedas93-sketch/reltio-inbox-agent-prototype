@@ -14,6 +14,7 @@
 </head>
 <body>
   <a class="skip-link" id="skip-link" href="#profile-main">Skip to main content</a>
+  <a class="skip-link skip-link--agent" id="skip-agent" href="#agent">Skip to the Inbox agent</a>
 
   <!-- ===== Profile view: where the reviewer starts (Figma: "Profile Page 01 — Reviewer Viewing", 1752:18350) ===== -->
   <div class="view view--profile" id="view-profile">
@@ -149,6 +150,7 @@
 
     <!-- Body: task bar + table -->
     <main class="main" id="main">
+      <h1 class="sr-only">Inbox</h1>
       <div class="taskbar">
         <label class="cb">
           <input type="checkbox" id="select-all" aria-label="Select all tasks on this page">
@@ -307,11 +309,11 @@
   <div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Prototype control (not part of the Figma design) -->
-  <div class="proto-chip" role="note">
+  <aside class="proto-chip" aria-label="About this prototype">
     <span>Concept · demo data</span>
     <a class="link-btn" id="switch-view" href="#inbox">Open Inbox</a>
     <button type="button" class="link-btn" id="reset-demo">Reset demo</button>
-  </div>
+  </aside>
 
   <script src="icons.js"></script>
   <script src="data.js"></script>

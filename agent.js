@@ -212,9 +212,18 @@
   }
   const syncSome = (scope) => scope.querySelectorAll("input[data-some]").forEach((cb) => { cb.indeterminate = cb.dataset.some === "true"; });
   function renderThread(focusCard) {
+    // P6: if focus was inside the thread (a button on a card), don't drop it on the page when the
+    // thread re-renders: move it to the new card's title, or back to the same control.
+    const had = thread.contains(document.activeElement) ? document.activeElement : null;
+    const hadCard = had && had.closest(".ag-card"), hadK = had && had.dataset.k;
     thread.innerHTML = S().thread.length ? S().thread.map(cardHTML).join("")
       : `<p class="ag-empty">Ask about your tasks, or pick a suggestion below.</p>`;
     syncSome(thread);
+    if (had) {
+      const fresh = focusCard && cardOf(focusCard) && cardOf(focusCard).kind !== "user" && $(`#t-${focusCard}`);
+      const same = hadCard && ((hadK && $(`#${hadCard.id} [data-k="${hadK}"]`)) || $(`#${hadCard.id} .ag-card__title`));
+      (fresh || same || input).focus({ preventScroll: true });
+    }
     const el = focusCard && $(`#card-${focusCard}`);
     if (el) thread.scrollTop = el.offsetTop - thread.offsetTop - 8; // a new card starts at the top of view
     else thread.scrollTop = thread.scrollHeight;
@@ -699,6 +708,8 @@
 
   // For checks and later phases
   window.AGENT = { say, ask, runIntent, startRun, stopRun, open, close, state: S, showActivity: () => setTab("activity", true) };
+  // P6: "Skip to the Inbox agent" jumps past the Inbox table straight to the message box
+  document.getElementById("skip-agent").addEventListener("click", (e) => { e.preventDefault(); APP.showInbox(); setTab("chat"); open(); });
 
   // ---------- Boot: the brief is the agent's first message (stage 2) ----------
   start();
